@@ -1,0 +1,180 @@
+import React, { useState } from 'react';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { BriefcaseBusiness, House, Check, ChevronRight, ShieldCheck } from 'lucide-react-native';
+import { useTranslation } from 'react-i18next';
+import { RootStackParamList } from '../../App';
+import { BodyText, Card, Heading, Input, LanguagePicker, Page, PrimaryButton, SecondaryButton } from '../components/ui';
+import { useAppState } from '../state/AppContext';
+import { colors, spacing } from '../theme';
+
+type WelcomeProps = NativeStackScreenProps<RootStackParamList, 'Welcome'>;
+type RoleProps = NativeStackScreenProps<RootStackParamList, 'RoleSelection'>;
+type LoginProps = NativeStackScreenProps<RootStackParamList, 'Login'>;
+type OtpProps = NativeStackScreenProps<RootStackParamList, 'VerifyOtp'>;
+
+export function WelcomeScreen({ navigation }: WelcomeProps) {
+  const { t } = useTranslation();
+  return (
+    <Page contentStyle={styles.welcomePage}>
+      <View style={styles.welcomeTop}>
+        <LanguagePicker />
+        <Text style={styles.parentBrand}>QYTHERA</Text>
+      </View>
+      <View style={styles.heroMark}>
+        <View style={styles.markCircle}><BriefcaseBusiness size={38} color="#fff" strokeWidth={1.7} /></View>
+        <View style={styles.markCheck}><Check size={18} color="#fff" strokeWidth={3} /></View>
+      </View>
+      <View style={styles.welcomeCopy}>
+        <Text style={styles.brandName}>{t('brand')}</Text>
+        <Text style={styles.tagline}>{t('tagline')}</Text>
+        <Heading style={styles.heroTitle}>{t('welcome.title')}</Heading>
+        <BodyText style={styles.heroBody}>{t('welcome.body')}</BodyText>
+      </View>
+      <View style={styles.welcomeActions}>
+        <PrimaryButton title={t('welcome.getStarted')} onPress={() => navigation.navigate('RoleSelection')} />
+        <SecondaryButton title={t('welcome.login')} onPress={() => navigation.navigate('RoleSelection')} />
+        <View style={styles.trustLine}><ShieldCheck size={15} color={colors.primary} /><Text style={styles.trustText}>{t('home.safety')}</Text></View>
+      </View>
+    </Page>
+  );
+}
+
+export function RoleSelectionScreen({ navigation }: RoleProps) {
+  const { t } = useTranslation();
+  const { pendingRole, setPendingRole } = useAppState();
+  const [selected, setSelected] = useState(pendingRole);
+  const options = [
+    { role: 'worker' as const, title: t('role.worker'), detail: t('role.workerDesc'), Icon: BriefcaseBusiness },
+    { role: 'employer' as const, title: t('role.employer'), detail: t('role.employerDesc'), Icon: House },
+  ];
+  return (
+    <Page>
+      <Pressable onPress={() => navigation.goBack()} style={styles.backRow}><Text style={styles.backText}>‹  {t('common.back')}</Text></Pressable>
+      <View style={{ gap: 8, marginTop: 16 }}>
+        <Heading>{t('role.title')}</Heading>
+        <BodyText>{t('tagline')}</BodyText>
+      </View>
+      <View style={{ gap: 12, marginTop: 16 }}>
+        {options.map(({ role, title, detail, Icon }) => (
+          <Pressable key={role} onPress={() => { setSelected(role); setPendingRole(role); }} accessibilityRole="button">
+            <Card style={[styles.roleCard, selected === role && styles.roleSelected]}>
+              <View style={styles.roleIcon}><Icon size={22} color={selected === role ? colors.primary : colors.secondary} /></View>
+              <View style={{ flex: 1, gap: 5 }}>
+                <Text style={styles.roleTitle}>{title}</Text>
+                <Text style={styles.roleDetail}>{detail}</Text>
+              </View>
+              <View style={[styles.radio, selected === role && styles.radioSelected]}>{selected === role ? <Check size={14} color="#fff" /> : null}</View>
+            </Card>
+          </Pressable>
+        ))}
+      </View>
+      <View style={{ marginTop: 'auto', gap: 12 }}>
+        <PrimaryButton title={t('common.continue')} onPress={() => {
+          if (!selected) {
+            Alert.alert(t('role.title'), t('role.workerDesc'));
+            return;
+          }
+          navigation.navigate('Login');
+        }} />
+      </View>
+    </Page>
+  );
+}
+
+export function LoginScreen({ navigation }: LoginProps) {
+  const { t } = useTranslation();
+  const [phone, setPhone] = useState('');
+  const [error, setError] = useState('');
+  return (
+    <Page>
+      <Pressable onPress={() => navigation.goBack()} style={styles.backRow}><Text style={styles.backText}>‹  {t('common.back')}</Text></Pressable>
+      <View style={styles.authMark}><BriefcaseBusiness size={22} color={colors.primary} /></View>
+      <Heading>{t('auth.phoneTitle')}</Heading>
+      <BodyText>{t('auth.phoneBody')}</BodyText>
+      <Input
+        label={t('auth.phonePlaceholder')}
+        value={phone}
+        onChangeText={(text) => { setPhone(text.replace(/\D/g, '').slice(0, 10)); setError(''); }}
+        keyboardType="phone-pad"
+        maxLength={10}
+        placeholder="98765 43210"
+      />
+      {error ? <Text style={styles.errorText}>{error}</Text> : null}
+      <PrimaryButton title={t('auth.sendOtp')} onPress={() => {
+        if (phone.length !== 10) {
+          setError(t('auth.phonePlaceholder'));
+          return;
+        }
+        navigation.navigate('VerifyOtp', { phone });
+      }} />
+      <BodyText style={styles.terms}>{t('auth.terms')}</BodyText>
+    </Page>
+  );
+}
+
+export function OtpScreen({ navigation, route }: OtpProps) {
+  const { t } = useTranslation();
+  const { pendingRole, setRole } = useAppState();
+  const [code, setCode] = useState('');
+  const [error, setError] = useState('');
+  return (
+    <Page>
+      <Pressable onPress={() => navigation.goBack()} style={styles.backRow}><Text style={styles.backText}>‹  {t('common.back')}</Text></Pressable>
+      <View style={styles.authMark}><ShieldCheck size={22} color={colors.primary} /></View>
+      <Heading>{t('auth.otpTitle')}</Heading>
+      <BodyText>{t('auth.otpSent', { phone: route.params.phone })}</BodyText>
+      <Input
+        label="OTP"
+        value={code}
+        onChangeText={(text) => { setCode(text.replace(/\D/g, '').slice(0, 6)); setError(''); }}
+        keyboardType="number-pad"
+        maxLength={6}
+        placeholder="••••••"
+        textContentType="oneTimeCode"
+      />
+      <Text style={styles.demoCode}>{t('auth.demoCode')}</Text>
+      {error ? <Text style={styles.errorText}>{error}</Text> : null}
+      <PrimaryButton title={t('auth.verify')} onPress={() => {
+        if (code !== '123456') {
+          setError(t('common.error'));
+          return;
+        }
+        setRole(pendingRole ?? 'worker');
+      }} />
+      <Pressable onPress={() => setCode('123456')} style={styles.resendRow}><Text style={styles.linkText}>{t('auth.demoCode')}</Text><ChevronRight size={15} color={colors.primary} /></Pressable>
+    </Page>
+  );
+}
+
+const styles = StyleSheet.create({
+  welcomePage: { flexGrow: 1, paddingTop: spacing.sm, paddingBottom: spacing.xl, justifyContent: 'space-between' },
+  welcomeTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  parentBrand: { color: colors.secondary, fontSize: 10, fontWeight: '800', letterSpacing: 2 },
+  heroMark: { width: 112, height: 112, alignSelf: 'center', marginTop: 24, marginBottom: 8, alignItems: 'center', justifyContent: 'center' },
+  markCircle: { width: 92, height: 92, borderRadius: 30, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-5deg' }] },
+  markCheck: { position: 'absolute', right: 3, bottom: 4, width: 30, height: 30, borderRadius: 15, backgroundColor: colors.primaryDark, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: colors.background },
+  welcomeCopy: { gap: 13, alignItems: 'center', paddingHorizontal: 10 },
+  brandName: { color: colors.ink, fontSize: 30, fontWeight: '800', letterSpacing: -0.8 },
+  tagline: { color: colors.primaryDark, fontSize: 12, fontWeight: '600', textAlign: 'center' },
+  heroTitle: { textAlign: 'center', fontSize: 26, marginTop: 15 },
+  heroBody: { textAlign: 'center', maxWidth: 310 },
+  welcomeActions: { gap: 12, marginTop: 30 },
+  trustLine: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, paddingTop: 6 },
+  trustText: { color: colors.secondary, fontSize: 11 },
+  backRow: { minHeight: 34, justifyContent: 'center', alignSelf: 'flex-start' },
+  backText: { color: colors.primaryDark, fontSize: 14, fontWeight: '600' },
+  roleCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, minHeight: 112 },
+  roleSelected: { borderColor: colors.primary, backgroundColor: '#FCFFFD' },
+  roleIcon: { width: 46, height: 46, borderRadius: 14, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  roleTitle: { color: colors.ink, fontSize: 15, fontWeight: '700' },
+  roleDetail: { color: colors.secondary, fontSize: 12, lineHeight: 18 },
+  radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  radioSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
+  authMark: { width: 48, height: 48, borderRadius: 15, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', marginTop: 16 },
+  terms: { textAlign: 'center', fontSize: 11, marginTop: 10 },
+  demoCode: { color: colors.primaryDark, fontSize: 12, fontWeight: '600' },
+  errorText: { color: colors.error, fontSize: 12 },
+  resendRow: { flexDirection: 'row', alignItems: 'center', alignSelf: 'center', paddingVertical: 6 },
+  linkText: { color: colors.primary, fontSize: 13, fontWeight: '700' },
+});
