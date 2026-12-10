@@ -1,18 +1,18 @@
 import React, { useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { createBottomTabNavigator, BottomTabScreenProps } from '@react-navigation/bottom-tabs';
-import { Bell, BriefcaseBusiness, Clock3, Heart, House, MapPin, Search, Sparkles, UserRound, Wrench } from 'lucide-react-native';
+import { Bell, BriefcaseBusiness, Clock3, Heart, House, MapPin, RefreshCw, Search, Sparkles, UserRound, Wrench } from 'lucide-react-native';
 import { NativeStackScreenProps, NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import * as Location from 'expo-location';
-import { Gig } from '../data/gigs';
+import { Gig, JobListing } from '../data/gigs';
 import { GigCard, LiveGigMap } from '../components/gigs';
-import { Badge, BodyText, Card, EmptyState, Heading, LanguagePicker, Page, PrimaryButton, SectionTitle } from '../components/ui';
+import { Badge, BodyText, Card, EmptyState, Heading, Page, PrimaryButton, SectionTitle } from '../components/ui';
 import { RootStackParamList } from '../../App';
 import { useAppState } from '../state/AppContext';
 import { recommendGigs } from '../services/recommendations';
-import { colors, spacing } from '../theme';
+import { colors } from '../theme';
 
 type WorkerTabsParamList = {
   Nearby: undefined;
@@ -25,6 +25,7 @@ type WorkerTabsParamList = {
 const Tab = createBottomTabNavigator<WorkerTabsParamList>();
 type NearbyProps = BottomTabScreenProps<WorkerTabsParamList, 'Nearby'>;
 type GigDetailsProps = NativeStackScreenProps<RootStackParamList, 'GigDetails'>;
+type JobDetailsProps = NativeStackScreenProps<RootStackParamList, 'JobDetails'>;
 type RootNavigation = NativeStackNavigationProp<RootStackParamList>;
 
 const skills = [
@@ -67,14 +68,82 @@ export function WorkerTabs() {
   );
 }
 
+function JobCard({
+  job,
+  saved,
+  appliedStatus,
+  onSave,
+  onApply,
+  onOpen,
+}: {
+  job: JobListing;
+  saved: boolean;
+  appliedStatus?: string;
+  onSave: () => void;
+  onApply: () => void;
+  onOpen: () => void;
+}) {
+  return (
+    <Pressable onPress={onOpen}>
+      <Card style={styles.jobCard}>
+        <View style={styles.jobHeader}>
+          <View style={{ flex: 1, gap: 3 }}>
+            <Text style={styles.activeGigTitle}>{job.title}</Text>
+            <Text style={styles.metaText}>{job.companyName} · {job.locationName}</Text>
+          </View>
+          <Pressable onPress={onSave} hitSlop={8}>
+            <Heart size={19} color={saved ? colors.error : colors.secondary} fill={saved ? colors.error : 'transparent'} />
+          </Pressable>
+        </View>
+        <Text style={styles.jobSalary}>{job.salaryText}</Text>
+        <View style={styles.jobTagRow}>
+          <Badge label={job.jobType} />
+          <Badge label={job.workMode} tone="neutral" />
+          {job.skillNames.slice(0, 2).map((skill) => (
+            <Badge key={skill} label={skill} tone="amber" />
+          ))}
+        </View>
+        <View style={styles.myGigActions}>
+          <Text style={styles.metaText}>{job.vacancies} opening(s) · {job.createdAt}</Text>
+          {appliedStatus ? (
+            <Badge label={`Status: ${appliedStatus}`} />
+          ) : (
+            <PrimaryButton compact title="Apply" onPress={onApply} />
+          )}
+        </View>
+      </Card>
+    </Pressable>
+  );
+}
+
 function NearbyGigsScreen({ navigation }: NearbyProps) {
   const { t } = useTranslation();
-  const { gigs, savedIds, workerSkill, workerLocation, toggleSaved, acceptGig, setWorkerSkill, setWorkerLocation } = useAppState();
+  const {
+    authUid,
+    currentUser,
+    gigs,
+    jobs,
+    applications,
+    savedIds,
+    notifications,
+    workerSkill,
+    workerLocation,
+    isSyncing,
+    toggleSaved,
+    acceptGig,
+    applyToJobListing,
+    setWorkerSkill,
+    setWorkerLocation,
+    refreshData,
+    markNotificationRead,
+  } = useAppState();
   const rootNavigation = useNavigation<RootNavigation>();
   const [query, setQuery] = useState('');
   const recommendations = useMemo(() => recommendGigs(gigs, workerSkill, workerLocation), [gigs, workerSkill, workerLocation]);
-  const filtered = recommendations.filter((gig) => `${gig.title} ${gig.area} ${gig.category} ${gig.description}`.toLowerCase().includes(query.toLowerCase()));
-  const activeGig = gigs.find((gig) => gig.status === 'accepted');
+  const filteredGigs = recommendations.filter((gig) => `${gig.title} ${gig.area} ${gig.category} ${gig.description}`.toLowerCase().includes(query.toLowerCase()));
+  const filteredJobs = jobs.filter((job) => job.status === 'active' && `${job.title} ${job.companyName} ${job.locationName} ${job.skillNames.join(' ')} ${job.description}`.toLowerCase().includes(query.toLowerCase()));
+  const activeGig = gigs.find((gig) => gig.status === 'accepted' && (!gig.workerUserId || gig.workerUserId === authUid));
+  const unreadNotifs = notifications.filter((n) => !n.isRead);
 
   const acceptTask = async (gigId: string) => {
     try {
@@ -82,8 +151,39 @@ function NearbyGigsScreen({ navigation }: NearbyProps) {
       else Alert.alert(t('gig.unavailableTitle'), t('gig.unavailableBody'));
     } catch (error) {
       console.error('Unable to accept gig', error);
-      Alert.alert(t('common.error'));
+      Alert.alert(t('gig.unavailableTitle'), error instanceof Error ? error.message : t('common.error'));
     }
+  };
+
+  const handleToggleSaved = async (itemId: string) => {
+    try {
+      await toggleSaved(itemId);
+    } catch (error) {
+      Alert.alert(t('common.error'), error instanceof Error ? error.message : undefined);
+    }
+  };
+
+  const handleApplyJob = async (job: JobListing) => {
+    try {
+      await applyToJobListing(job.id);
+      Alert.alert('Application sent', `Applied to "${job.title}". Saved in Firestore applications.`);
+    } catch (error) {
+      Alert.alert('Unable to apply', error instanceof Error ? error.message : t('common.error'));
+    }
+  };
+
+  const showNotifications = () => {
+    if (notifications.length === 0) {
+      Alert.alert('Notifications', 'No notifications yet.');
+      return;
+    }
+    const latest = notifications[0];
+    Alert.alert(latest.title, latest.message, [
+      { text: 'Close', style: 'cancel' },
+      ...(!latest.isRead
+        ? [{ text: 'Mark read', onPress: () => { void markNotificationRead(latest._id); } }]
+        : []),
+    ]);
   };
 
   const useCurrentLocation = async () => {
@@ -110,12 +210,15 @@ function NearbyGigsScreen({ navigation }: NearbyProps) {
     <Page contentStyle={styles.homePage}>
       <View style={styles.topHeader}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.eyebrow}>{t('gig.locationArea')}</Text>
+          <Text style={styles.eyebrow}>{currentUser?.fullName ? `NAMASTE, ${currentUser.fullName.toUpperCase()}` : t('gig.locationArea')}</Text>
           <Heading style={styles.homeGreeting}>{t('gig.goodMorning')}</Heading>
           <Pressable onPress={useCurrentLocation} style={styles.locationRow} accessibilityLabel={t('gig.locationUseDevice')}><MapPin size={13} color={colors.primary} /><Text style={styles.locationText}>{workerLocation ? t('gig.locationUpdated') : t('gig.nagpur')}</Text></Pressable>
         </View>
+        <Pressable onPress={() => { void refreshData(); }} style={styles.headerIcon} accessibilityLabel="Refresh"><RefreshCw size={18} color={isSyncing ? colors.primary : colors.ink} /></Pressable>
+        <Pressable onPress={showNotifications} style={styles.headerIcon} accessibilityLabel="Notifications">
+          <Bell size={19} color={unreadNotifs.length ? colors.primary : colors.ink} />
+        </Pressable>
         <Pressable onPress={() => rootNavigation.navigate('Assistant')} style={styles.headerIcon}><Sparkles size={20} color={colors.primary} /></Pressable>
-        <Pressable onPress={() => rootNavigation.navigate('GigMap', {})} style={styles.headerIcon}><MapPin size={20} color={colors.ink} /></Pressable>
       </View>
       <View style={styles.searchBar}>
         <Search size={18} color={colors.secondary} />
@@ -143,7 +246,7 @@ function NearbyGigsScreen({ navigation }: NearbyProps) {
         <View style={{ flex: 1 }}><SectionTitle title={t('gig.recommendedNearby')} /><Text style={styles.recommendSub}>{t('gig.recommendationExplained')}</Text></View>
         <View style={styles.aiPill}><Sparkles size={12} color={colors.primary} /><Text style={styles.aiPillText}>AI</Text></View>
       </View>
-      {filtered.length ? filtered.map((gig) => (
+      {filteredGigs.length ? filteredGigs.map((gig) => (
         <GigCard
           key={gig.id}
           gig={gig}
@@ -151,11 +254,34 @@ function NearbyGigsScreen({ navigation }: NearbyProps) {
           matchScore={gig.matchScore}
           recommendationReason={gig.recommendationReason}
           saved={savedIds.includes(gig.id)}
-          onSave={() => toggleSaved(gig.id)}
+          onSave={() => { void handleToggleSaved(gig.id); }}
           onAccept={() => confirmGigAcceptance(gig)}
           onOpen={() => rootNavigation.navigate('GigDetails', { gigId: gig.id })}
         />
       )) : <EmptyState title={t('gig.noNearby')} detail={t('gig.tryAnotherSkill')} />}
+
+      <View style={styles.recommendHeading}>
+        <View style={{ flex: 1 }}>
+          <SectionTitle title="Available jobs" />
+          <Text style={styles.recommendSub}>Full-time, contract & local openings from Firestore</Text>
+        </View>
+        <Badge label={`${filteredJobs.length}`} />
+      </View>
+      {filteredJobs.length ? filteredJobs.map((job) => {
+        const existingApp = applications.find((a) => a.jobId === job.id);
+        return (
+          <JobCard
+            key={job.id}
+            job={job}
+            saved={savedIds.includes(job.id)}
+            appliedStatus={existingApp?.status}
+            onSave={() => { void handleToggleSaved(job.id); }}
+            onApply={() => { void handleApplyJob(job); }}
+            onOpen={() => rootNavigation.navigate('JobDetails', { jobId: job.id })}
+          />
+        );
+      }) : <EmptyState title="No active jobs right now" detail="Check back soon for new openings." />}
+
       <PrimaryButton title={t('gig.openMap')} onPress={() => navigation.navigate('Map')} />
     </Page>
   );
@@ -163,21 +289,22 @@ function NearbyGigsScreen({ navigation }: NearbyProps) {
 
 function MyGigsScreen() {
   const { t } = useTranslation();
-  const { gigs, completeGig } = useAppState();
+  const { authUid, gigs, jobs, applications, workHistory, completeGig, withdrawJobApplication } = useAppState();
   const rootNavigation = useNavigation<RootNavigation>();
   const markComplete = async (gigId: string) => {
     try {
       await completeGig(gigId);
+      Alert.alert(t('gig.completed'), 'Recorded in Firestore work history.');
     } catch (error) {
       console.error('Unable to complete gig', error);
-      Alert.alert(t('common.error'));
+      Alert.alert(t('common.error'), error instanceof Error ? error.message : undefined);
     }
   };
-  const mine = gigs.filter((gig) => gig.status !== 'open');
+  const mine = gigs.filter((gig) => gig.status !== 'open' && (!gig.workerUserId || gig.workerUserId === authUid));
   return (
     <Page>
       <Heading>{t('tabs.myGigs')}</Heading>
-      <BodyText>{t('gig.myGigsSubtitle')}</BodyText>
+      <BodyText>{t('gig.myGigsSubtitle')} ({workHistory.length} completed in history)</BodyText>
       {mine.length ? mine.map((gig) => (
         <Card key={gig.id} style={styles.myGigCard}>
           <GigCard gig={gig} onAccept={() => {}} onOpen={() => rootNavigation.navigate('GigDetails', { gigId: gig.id })} />
@@ -189,15 +316,40 @@ function MyGigsScreen() {
           ) : <Badge label={t('gig.completed')} />}
         </Card>
       )) : <EmptyState title={t('gig.noAcceptedGigs')} detail={t('gig.discoverGigsHint')} />}
+
+      <SectionTitle title="My job applications" />
+      {applications.length ? applications.map((app) => {
+        const job = jobs.find((j) => j.id === app.jobId);
+        return (
+          <Card key={app._id} style={styles.jobCard}>
+            <Text style={styles.activeGigTitle}>{job?.title || `Job ${app.jobId}`}</Text>
+            <Text style={styles.metaText}>{job?.companyName || 'Employer'} · {job?.salaryText || ''}</Text>
+            <View style={styles.myGigActions}>
+              <Badge label={app.status} />
+              {['applied', 'shortlisted'].includes(app.status) ? (
+                <Pressable
+                  onPress={() => {
+                    void withdrawJobApplication(app._id).catch((err) =>
+                      Alert.alert(t('common.error'), err instanceof Error ? err.message : undefined),
+                    );
+                  }}
+                >
+                  <Text style={styles.logoutText}>Withdraw</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          </Card>
+        );
+      }) : <EmptyState title="No job applications yet" detail="Apply to any listing under Available jobs." />}
     </Page>
   );
 }
 
 function WorkerMapTab() {
   const { t } = useTranslation();
-  const { gigs, workerLocation, locationSharingLive } = useAppState();
+  const { authUid, gigs, workerLocation, locationSharingLive } = useAppState();
   const rootNavigation = useNavigation<RootNavigation>();
-  const activeGig = gigs.find((gig) => gig.status === 'accepted');
+  const activeGig = gigs.find((gig) => gig.status === 'accepted' && (!gig.workerUserId || gig.workerUserId === authUid));
   return (
     <Page>
       <Heading>{t('gig.liveMap')}</Heading>
@@ -210,7 +362,7 @@ function WorkerMapTab() {
 
 function SavedGigsScreen() {
   const { t } = useTranslation();
-  const { gigs, savedIds, toggleSaved, acceptGig } = useAppState();
+  const { gigs, jobs, applications, savedIds, toggleSaved, acceptGig, applyToJobListing } = useAppState();
   const rootNavigation = useNavigation<RootNavigation>();
   const acceptTask = async (gigId: string) => {
     try {
@@ -221,24 +373,67 @@ function SavedGigsScreen() {
       Alert.alert(t('common.error'));
     }
   };
-  const saved = gigs.filter((gig) => savedIds.includes(gig.id));
+  const savedGigs = gigs.filter((gig) => savedIds.includes(gig.id));
+  const savedJobs = jobs.filter((job) => savedIds.includes(job.id));
   return (
     <Page>
       <Heading>{t('gig.savedGigs')}</Heading>
-      {saved.length ? saved.map((gig) => (
-        <GigCard key={gig.id} gig={gig} saved onSave={() => toggleSaved(gig.id)} onAccept={() => Alert.alert(t('gig.acceptTitle'), t('gig.acceptPrompt', { payout: gig.payout }), [
+      {savedGigs.map((gig) => (
+        <GigCard key={gig.id} gig={gig} saved onSave={() => { void toggleSaved(gig.id); }} onAccept={() => Alert.alert(t('gig.acceptTitle'), t('gig.acceptPrompt', { payout: gig.payout }), [
           { text: t('common.cancel'), style: 'cancel' },
           { text: t('gig.confirmAccept', { payout: gig.payout }), onPress: () => { void acceptTask(gig.id); } },
         ])} onOpen={() => rootNavigation.navigate('GigDetails', { gigId: gig.id })} />
-      )) : <EmptyState title={t('gig.noSavedGigs')} detail={t('gig.saveForLater')} />}
+      ))}
+      {savedJobs.map((job) => {
+        const existingApp = applications.find((a) => a.jobId === job.id);
+        return (
+          <JobCard
+            key={job.id}
+            job={job}
+            saved
+            appliedStatus={existingApp?.status}
+            onSave={() => { void toggleSaved(job.id); }}
+            onApply={() => {
+              void applyToJobListing(job.id)
+                .then(() => Alert.alert('Application sent', `Applied to "${job.title}".`))
+                .catch((err) => Alert.alert(t('common.error'), err instanceof Error ? err.message : undefined));
+            }}
+            onOpen={() => rootNavigation.navigate('JobDetails', { jobId: job.id })}
+          />
+        );
+      })}
+      {savedGigs.length === 0 && savedJobs.length === 0 ? (
+        <EmptyState title={t('gig.noSavedGigs')} detail={t('gig.saveForLater')} />
+      ) : null}
     </Page>
   );
 }
 
 function WorkerProfileScreen() {
   const { t } = useTranslation();
-  const { language, setLanguage, workerSkill, setWorkerSkill, setRole, logout } = useAppState();
+  const {
+    currentUser,
+    workerProfile,
+    workHistory,
+    language,
+    setLanguage,
+    workerSkill,
+    setWorkerSkill,
+    setRole,
+    logout,
+  } = useAppState();
   const languages = [{ code: 'en' as const, label: 'English' }, { code: 'hi' as const, label: 'हिंदी' }, { code: 'mr' as const, label: 'मराठी' }];
+  const displayName = currentUser?.fullName || 'Worker';
+  const initial = displayName.charAt(0).toUpperCase();
+
+  const handleSwitchRole = async () => {
+    try {
+      await setRole('employer');
+    } catch (error) {
+      Alert.alert(t('common.error'), error instanceof Error ? error.message : undefined);
+    }
+  };
+
   const handleLogout = async () => {
     try {
       await logout();
@@ -251,8 +446,12 @@ function WorkerProfileScreen() {
     <Page>
       <Heading>{t('tabs.profile')}</Heading>
       <Card style={styles.profileCard}>
-        <View style={styles.profileAvatar}><Text style={styles.profileInitial}>O</Text></View>
-        <View style={{ flex: 1, gap: 4 }}><Text style={styles.profileName}>Ojas</Text><Text style={styles.metaText}>{t('gig.workerProfile')}</Text><Badge label={t('gig.skillBadge', { skill: t(`gig.category.${workerSkill}`) })} /></View>
+        <View style={styles.profileAvatar}><Text style={styles.profileInitial}>{initial}</Text></View>
+        <View style={{ flex: 1, gap: 4 }}>
+          <Text style={styles.profileName}>{displayName}</Text>
+          <Text style={styles.metaText}>{currentUser?.email || t('gig.workerProfile')} · {workHistory.length} completed</Text>
+          <Badge label={`${t('gig.skillBadge', { skill: t(`gig.category.${workerSkill}`) })} · ${workerProfile?.verificationStatus || 'pending'}`} />
+        </View>
       </Card>
       <SectionTitle title={t('gig.skillPreference')} />
       <Card style={styles.skillGrid}>{skills.map((skill) => (
@@ -270,7 +469,7 @@ function WorkerProfileScreen() {
       </Card>
       <PrimaryButton title={t('profile.switchCustomer')} onPress={() => Alert.alert(t('profile.switchCustomer'), t('gig.switchRolePrompt'), [
         { text: t('common.cancel'), style: 'cancel' },
-        { text: t('common.continue'), onPress: () => setRole('employer') },
+        { text: t('common.continue'), onPress: () => { void handleSwitchRole(); } },
       ])} />
       <Pressable onPress={() => { void handleLogout(); }} style={styles.logoutButton}><Text style={styles.logoutText}>{t('profile.logout')}</Text></Pressable>
     </Page>
@@ -279,32 +478,70 @@ function WorkerProfileScreen() {
 
 export function GigDetailsScreen({ route, navigation }: GigDetailsProps) {
   const { t } = useTranslation();
-  const { gigs, acceptGig, completeGig } = useAppState();
+  const { authUid, role, gigs, acceptGig, completeGig, submitReview, submitReport } = useAppState();
   const acceptTask = async (gigId: string) => {
     try {
       if (await acceptGig(gigId)) navigation.navigate('GigMap', { gigId });
       else Alert.alert(t('gig.unavailableTitle'), t('gig.unavailableBody'));
     } catch (error) {
       console.error('Unable to accept gig', error);
-      Alert.alert(t('common.error'));
+      Alert.alert(t('common.error'), error instanceof Error ? error.message : undefined);
     }
   };
   const markComplete = async (gigId: string) => {
     try {
       await completeGig(gigId);
+      Alert.alert(t('gig.completed'), 'Task marked completed in Firestore.');
     } catch (error) {
       console.error('Unable to complete gig', error);
-      Alert.alert(t('common.error'));
+      Alert.alert(t('common.error'), error instanceof Error ? error.message : undefined);
     }
   };
   const gig = gigs.find((item) => item.id === route.params.gigId);
   if (!gig) return <Page><EmptyState title={t('gig.unavailableTitle')} detail={t('gig.unavailableBody')} /></Page>;
+
+  const reviewTargetId = role === 'employer' ? gig.workerUserId : gig.employerUserId;
+
+  const handleRate = async () => {
+    if (!reviewTargetId || reviewTargetId === authUid) return;
+    try {
+      await submitReview({
+        revieweeId: reviewTargetId,
+        workRequestId: gig.id,
+        rating: 5,
+        comment: `Completed "${gig.title}" smoothly`,
+      });
+      Alert.alert('Thank you', 'Your 5-star review has been saved to Firestore.');
+    } catch (error) {
+      Alert.alert(t('common.error'), error instanceof Error ? error.message : undefined);
+    }
+  };
+
+  const handleReport = () => {
+    Alert.alert(t('common.reportJob'), 'Submit a moderation report for this task?', [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: 'Report',
+        style: 'destructive',
+        onPress: () => {
+          void submitReport({
+            reportedJobId: gig.id,
+            reportedUserId: gig.employerUserId,
+            reason: 'User flagged listing from mobile app',
+          })
+            .then(() => Alert.alert('Reported', 'Thank you. Your report is logged in Firestore.'))
+            .catch((err) => Alert.alert(t('common.error'), err instanceof Error ? err.message : undefined));
+        },
+      },
+    ]);
+  };
+
   return (
     <Page>
       <View style={styles.detailTop}><View style={styles.detailIcon}><Wrench size={24} color={colors.primary} /></View><View style={{ flex: 1, gap: 4 }}><Heading style={styles.detailTitle}>{gig.title}</Heading><Text style={styles.metaText}>{gig.customer} · {gig.area}</Text></View></View>
       <Card style={styles.payoutCard}><Text style={styles.payoutLabel}>{t('gig.fixedPayout')}</Text><Text style={styles.payoutAmount}>₹{gig.payout}</Text><Text style={styles.metaText}>{t('gig.noHourlyRate')}</Text></Card>
       <SectionTitle title={t('gig.taskDetails')} />
-      <Card style={{ gap: 12 }}><BodyText>{gig.description}</BodyText><View style={styles.metaRow}><View style={styles.locationRow}><MapPin size={15} color={colors.primary} /><Text style={styles.metaText}>{gig.area}, Nagpur</Text></View><View style={styles.locationRow}><Clock3 size={15} color={colors.primary} /><Text style={styles.metaText}>{t('gig.timeEstimate', { minutes: gig.etaMinutes })}</Text></View></View></Card>
+      <Card style={{ gap: 12 }}><BodyText>{gig.description}</BodyText><View style={styles.metaRow}><View style={styles.locationRow}><MapPin size={15} color={colors.primary} /><Text style={styles.metaText}>{gig.address || gig.area}</Text></View><View style={styles.locationRow}><Clock3 size={15} color={colors.primary} /><Text style={styles.metaText}>{t('gig.timeEstimate', { minutes: gig.etaMinutes })}</Text></View></View></Card>
       <SectionTitle title={t('gig.customerLocation')} />
       <Pressable onPress={() => navigation.navigate('GigMap', { gigId: gig.id })} style={styles.mapPreview}><Text style={styles.mapPreviewLabel}>{t('gig.openMapToNavigate')}</Text></Pressable>
       <View style={styles.detailBottom}>
@@ -313,6 +550,89 @@ export function GigDetailsScreen({ route, navigation }: GigDetailsProps) {
           { text: t('gig.confirmAccept', { payout: gig.payout }), onPress: () => { void acceptTask(gig.id); } },
         ])} /> : gig.status === 'accepted' ? <PrimaryButton title={t('gig.trackWorker')} onPress={() => navigation.navigate('GigMap', { gigId: gig.id })} /> : <Badge label={t('gig.completed')} />}
         {gig.status === 'accepted' ? <Pressable onPress={() => { void markComplete(gig.id); }} style={styles.completeButton}><Text style={styles.completeText}>{t('gig.markComplete')}</Text></Pressable> : null}
+        {gig.status === 'completed' && reviewTargetId && reviewTargetId !== authUid ? (
+          <Pressable onPress={() => { void handleRate(); }} style={styles.completeButton}><Text style={styles.completeText}>Leave 5★ Review</Text></Pressable>
+        ) : null}
+        <Pressable onPress={handleReport} style={styles.logoutButton}><Text style={styles.metaText}>{t('common.reportJob')}</Text></Pressable>
+      </View>
+    </Page>
+  );
+}
+
+export function JobDetailsScreen({ route }: JobDetailsProps) {
+  const { t } = useTranslation();
+  const { jobs, applications, savedIds, toggleSaved, applyToJobListing, withdrawJobApplication, submitReport } = useAppState();
+  const job = jobs.find((j) => j.id === route.params.jobId);
+  if (!job) return <Page><EmptyState title="Job not found" detail="This job may have been closed." /></Page>;
+
+  const existingApp = applications.find((a) => a.jobId === job.id);
+  const saved = savedIds.includes(job.id);
+
+  return (
+    <Page>
+      <View style={styles.detailTop}>
+        <View style={styles.detailIcon}><BriefcaseBusiness size={24} color={colors.primary} /></View>
+        <View style={{ flex: 1, gap: 4 }}>
+          <Heading style={styles.detailTitle}>{job.title}</Heading>
+          <Text style={styles.metaText}>{job.companyName} · {job.locationName}</Text>
+        </View>
+      </View>
+      <Card style={styles.payoutCard}>
+        <Text style={styles.payoutLabel}>Compensation</Text>
+        <Text style={[styles.payoutAmount, { fontSize: 24 }]}>{job.salaryText}</Text>
+        <Text style={styles.metaText}>{job.jobType} · {job.workMode} · {job.vacancies} opening(s)</Text>
+      </Card>
+      <SectionTitle title="Job details" />
+      <Card style={{ gap: 10 }}>
+        <BodyText>{job.description}</BodyText>
+        <View style={styles.jobTagRow}>
+          <Badge label={job.categoryName} />
+          {job.skillNames.map((s) => <Badge key={s} label={s} tone="amber" />)}
+        </View>
+      </Card>
+      <View style={styles.detailBottom}>
+        {existingApp ? (
+          <>
+            <Badge label={`Application status: ${existingApp.status}`} />
+            {['applied', 'shortlisted'].includes(existingApp.status) ? (
+              <Pressable
+                onPress={() => {
+                  void withdrawJobApplication(existingApp._id).catch((err) =>
+                    Alert.alert(t('common.error'), err instanceof Error ? err.message : undefined),
+                  );
+                }}
+                style={styles.logoutButton}
+              >
+                <Text style={styles.logoutText}>Withdraw application</Text>
+              </Pressable>
+            ) : null}
+          </>
+        ) : (
+          <PrimaryButton
+            title="Apply for this job"
+            onPress={() => {
+              void applyToJobListing(job.id)
+                .then(() => Alert.alert('Applied', 'Your application is saved in Firestore.'))
+                .catch((err) => Alert.alert(t('common.error'), err instanceof Error ? err.message : undefined));
+            }}
+          />
+        )}
+        <Pressable
+          onPress={() => { void toggleSaved(job.id); }}
+          style={styles.completeButton}
+        >
+          <Text style={[styles.completeText, { textAlign: 'center' }]}>{saved ? 'Remove from saved' : 'Save job'}</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => {
+            void submitReport({ reportedJobId: job.id, reportedUserId: job.employerUserId, reason: 'Flagged job listing' })
+              .then(() => Alert.alert('Reported', 'Report logged in Firestore.'))
+              .catch((err) => Alert.alert(t('common.error'), err instanceof Error ? err.message : undefined));
+          }}
+          style={styles.logoutButton}
+        >
+          <Text style={styles.metaText}>{t('common.reportJob')}</Text>
+        </Pressable>
       </View>
     </Page>
   );
@@ -348,6 +668,10 @@ const styles = StyleSheet.create({
   activeGigBanner: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   activeGigIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   activeGigTitle: { color: colors.ink, fontSize: 13, fontWeight: '700' },
+  jobCard: { gap: 8 },
+  jobHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  jobSalary: { color: colors.primaryDark, fontSize: 14, fontWeight: '800' },
+  jobTagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chevron: { color: colors.secondary, fontSize: 23 },
   myGigCard: { gap: 10 },
   myGigActions: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },

@@ -9,7 +9,7 @@ import { AppProvider, useAppState } from './src/state/AppContext';
 import { initializeI18n } from './src/i18n';
 import { colors } from './src/theme';
 import { WelcomeScreen, RoleSelectionScreen, LoginScreen } from './src/screens/Onboarding';
-import { GigDetailsScreen, WorkerTabs } from './src/screens/WorkerScreens';
+import { GigDetailsScreen, JobDetailsScreen, WorkerTabs } from './src/screens/WorkerScreens';
 import { EmployerTabs, PostGigScreen } from './src/screens/EmployerScreens';
 import { AssistantScreen } from './src/screens/AssistantScreen';
 import { GigMapScreen } from './src/screens/GigMapScreen';
@@ -23,6 +23,7 @@ export type RootStackParamList = {
   WorkerTabs: undefined;
   EmployerTabs: undefined;
   GigDetails: { gigId: string };
+  JobDetails: { jobId: string };
   GigMap: { gigId?: string };
   PostGig: undefined;
   Assistant: undefined;
@@ -59,6 +60,7 @@ function AppNavigator() {
             <Stack.Screen name="WorkerTabs" component={WorkerTabs} />
             <Stack.Screen name="EmployerTabs" component={EmployerTabs} />
             <Stack.Screen name="GigDetails" component={GigDetailsScreen} options={{ headerShown: true, title: t('gig.taskDetails'), headerTintColor: colors.ink, headerStyle: { backgroundColor: colors.surface } }} />
+            <Stack.Screen name="JobDetails" component={JobDetailsScreen} options={{ headerShown: true, title: 'Job details', headerTintColor: colors.ink, headerStyle: { backgroundColor: colors.surface } }} />
             <Stack.Screen name="GigMap" component={GigMapScreen} options={{ headerShown: true, title: t('gig.liveMap'), headerTintColor: colors.ink, headerStyle: { backgroundColor: colors.surface } }} />
             <Stack.Screen name="PostGig" component={PostGigScreen} options={{ headerShown: true, title: t('customer.postTask'), headerTintColor: colors.ink, headerStyle: { backgroundColor: colors.surface } }} />
             <Stack.Screen name="Assistant" component={AssistantScreen} options={{ headerShown: true, title: t('assistant.title'), headerTintColor: colors.ink, headerStyle: { backgroundColor: colors.surface } }} />

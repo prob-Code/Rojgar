@@ -1,27 +1,77 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Bot, Mic, Send, Sparkles, UserRound } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { BodyText, Card, Input, Page } from '../components/ui';
-import { colors } from '../theme';
+import { fetchAiSessions, sendAiMessage } from '../services/api';
 import { useAppState } from '../state/AppContext';
+import { colors } from '../theme';
 
 type Message = { id: string; from: 'assistant' | 'user'; text: string };
 
 export function AssistantScreen() {
   const { t } = useTranslation();
+  const { authUid } = useAppState();
   const [draft, setDraft] = useState('');
-  const [messages, setMessages] = useState<Message[]>([{ id: 'welcome', from: 'assistant', text: t('assistant.greeting') }]);
+  const [busy, setBusy] = useState(false);
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<Message[]>([
+    { id: 'welcome', from: 'assistant', text: t('assistant.greeting') },
+  ]);
 
-  const send = (text: string) => {
+  useEffect(() => {
+    if (!authUid) return;
+    let active = true;
+    void fetchAiSessions()
+      .then((sessions) => {
+        if (!active || !sessions.length) return;
+        const latest = sessions[0];
+        setSessionId(latest._id);
+        if (latest.messages?.length) {
+          setMessages(
+            latest.messages.map((m, idx) => ({
+              id: `${latest._id}-${idx}`,
+              from: m.role === 'user' ? 'user' : 'assistant',
+              text: m.content,
+            })),
+          );
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [authUid]);
+
+  const send = async (text: string) => {
     const trimmed = text.trim();
-    if (!trimmed) return;
-    setMessages((current) => [
-      ...current,
-      { id: `user-${Date.now()}`, from: 'user', text: trimmed },
-      { id: `assistant-${Date.now()}`, from: 'assistant', text: t('assistant.reply') },
-    ]);
+    if (!trimmed || busy) return;
+
+    const optimisticUserId = `user-${Date.now()}`;
+    setMessages((current) => [...current, { id: optimisticUserId, from: 'user', text: trimmed }]);
     setDraft('');
+    setBusy(true);
+
+    try {
+      const updatedSession = await sendAiMessage({ sessionId, message: trimmed });
+      setSessionId(updatedSession._id);
+      setMessages(
+        updatedSession.messages.map((m, idx) => ({
+          id: `${updatedSession._id}-${idx}`,
+          from: m.role === 'user' ? 'user' : 'assistant',
+          text: m.content,
+        })),
+      );
+    } catch (err) {
+      setMessages((current) => [
+        ...current,
+        {
+          id: `err-${Date.now()}`,
+          from: 'assistant',
+          text: err instanceof Error ? err.message : t('common.error'),
+        },
+      ]);
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -32,7 +82,7 @@ export function AssistantScreen() {
         <View style={styles.onlineDot} />
       </Card>
       <View style={styles.promptRow}>
-        <Pressable onPress={() => send(t('assistant.suggestion'))} style={styles.promptChip}><Text style={styles.promptText}>{t('assistant.suggestion')}</Text></Pressable>
+        <Pressable onPress={() => { void send(t('assistant.suggestion')); }} style={styles.promptChip}><Text style={styles.promptText}>{t('assistant.suggestion')}</Text></Pressable>
       </View>
       <View style={styles.chat}>
         {messages.map((message) => (
@@ -52,14 +102,14 @@ export function AssistantScreen() {
             onChangeText={setDraft}
             placeholder={t('assistant.prompt')}
             returnKeyType="send"
-            onSubmitEditing={() => send(draft)}
+            onSubmitEditing={() => { void send(draft); }}
             style={styles.composerInput}
           />
         </View>
         <Pressable onPress={() => Alert.alert(t('assistant.title'), t('assistant.voiceSample'))} style={styles.voiceButton}><Mic size={18} color={colors.primary} /></Pressable>
-        <Pressable onPress={() => send(draft)} style={styles.sendButton}><Send size={17} color="#fff" /></Pressable>
+        <Pressable onPress={() => { void send(draft); }} disabled={busy} style={styles.sendButton}><Send size={17} color="#fff" /></Pressable>
       </Card>
-      <Text style={styles.disclaimer}>{t('common.sample')} · {t('assistant.preview')}</Text>
+      <Text style={styles.disclaimer}>Connected to Firestore AI sessions</Text>
     </Page>
   );
 }

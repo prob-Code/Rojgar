@@ -1,17 +1,16 @@
 import React, { useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { BriefcaseBusiness, ClipboardList, House, MapPin, Plus, UserRound } from 'lucide-react-native';
+import { ClipboardList, House, MapPin, RefreshCw, UserRound } from 'lucide-react-native';
 import { NativeStackScreenProps, NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { RootStackParamList } from '../../App';
-import { Badge, BodyText, Card, EmptyState, Heading, Input, Page, PrimaryButton, SecondaryButton } from '../components/ui';
+import { Badge, BodyText, Card, EmptyState, Heading, Input, Page, PrimaryButton } from '../components/ui';
 import { GigCard, LiveGigMap } from '../components/gigs';
 import { useAppState } from '../state/AppContext';
 import { colors } from '../theme';
 import { coordinatesForArea, Gig } from '../data/gigs';
-import { RealtimeDatabaseConfigurationError } from '../services/gigsRealtime';
 
 type CustomerTabsParamList = {
   Home: undefined;
@@ -51,18 +50,30 @@ export function EmployerTabs() {
   );
 }
 
+function isOwnEmployerGig(gig: Gig, authUid: string | null, employerProfileId?: string) {
+  if (authUid && gig.employerUserId) return gig.employerUserId === authUid;
+  if (employerProfileId && gig.employerId) return gig.employerId === employerProfileId;
+  return false;
+}
+
 function CustomerHomeScreen() {
   const { t } = useTranslation();
-  const { gigs, authUid } = useAppState();
+  const { gigs, authUid, employerProfile, isSyncing, refreshData } = useAppState();
   const rootNavigation = useNavigation<RootNavigation>();
-  const ownGigs = gigs.filter((gig) => gig.customerUid === authUid || (!gig.customerUid && gig.customer.startsWith('You')));
+  const ownGigs = gigs.filter((gig) => isOwnEmployerGig(gig, authUid, employerProfile?._id));
   const activeGigs = ownGigs.filter((gig) => gig.status === 'accepted');
   return (
     <Page>
       <View style={styles.header}>
         <View style={styles.customerAvatar}><House size={21} color={colors.primary} /></View>
-        <View style={{ flex: 1 }}><Text style={styles.eyebrow}>{t('customer.welcome')}</Text><Heading style={styles.customerName}>{t('customer.homeTitle')}</Heading></View>
-        <View style={styles.areaBadge}><MapPin size={12} color={colors.primary} /><Text style={styles.areaBadgeText}>{t('gig.nagpur')}</Text></View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.eyebrow}>{employerProfile?.companyName || t('customer.welcome')}</Text>
+          <Heading style={styles.customerName}>{t('customer.homeTitle')}</Heading>
+        </View>
+        <Pressable onPress={() => { void refreshData(); }} style={styles.areaBadge}>
+          <RefreshCw size={12} color={isSyncing ? colors.primaryDark : colors.primary} />
+          <Text style={styles.areaBadgeText}>{t('gig.nagpur')}</Text>
+        </Pressable>
       </View>
       <Card style={styles.heroCard}>
         <Text style={styles.heroEyebrow}>{t('customer.heroLabel')}</Text>
@@ -80,7 +91,10 @@ function CustomerHomeScreen() {
           <Text style={styles.sectionTitle}>{t('customer.liveContracts')}</Text>
           {activeGigs.map((gig) => (
             <Card key={gig.id} style={styles.trackingCard}>
-              <View style={{ flex: 1, gap: 4 }}><Text style={styles.taskTitle}>{gig.title}</Text><Text style={styles.meta}>{gig.workerId} · ₹{gig.payout}</Text></View>
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={styles.taskTitle}>{gig.title}</Text>
+                <Text style={styles.meta}>{gig.workerId || 'Assigned worker'} · ₹{gig.payout}</Text>
+              </View>
               <PrimaryButton compact title={t('gig.trackWorker')} onPress={() => rootNavigation.navigate('GigMap', { gigId: gig.id })} />
             </Card>
           ))}
@@ -100,15 +114,17 @@ function CustomerHomeScreen() {
 
 function CustomerRequestsScreen() {
   const { t } = useTranslation();
-  const { gigs, authUid, completeGig } = useAppState();
+  const { gigs, jobs, authUid, employerProfile, completeGig } = useAppState();
   const rootNavigation = useNavigation<RootNavigation>();
-  const ownGigs = gigs.filter((gig) => gig.customerUid === authUid || (!gig.customerUid && gig.customer.startsWith('You')));
+  const ownGigs = gigs.filter((gig) => isOwnEmployerGig(gig, authUid, employerProfile?._id));
+  const ownJobs = jobs.filter((job) => (authUid && job.employerUserId === authUid) || (employerProfile?._id && job.employerId === employerProfile._id));
   const markComplete = async (gigId: string) => {
     try {
       await completeGig(gigId);
+      Alert.alert(t('gig.completed'), 'Task marked complete in Firestore.');
     } catch (error) {
       console.error('Unable to complete gig', error);
-      Alert.alert(t('common.error'));
+      Alert.alert(t('common.error'), error instanceof Error ? error.message : undefined);
     }
   };
   return (
@@ -129,6 +145,18 @@ function CustomerRequestsScreen() {
           </View>
         </View>
       )) : <EmptyState title={t('customer.noRequests')} detail={t('customer.postFirstTask')} />}
+      {ownJobs.length ? (
+        <>
+          <Text style={styles.sectionTitle}>Job openings posted</Text>
+          {ownJobs.map((job) => (
+            <Card key={job.id} style={{ gap: 6 }}>
+              <Text style={styles.taskTitle}>{job.title}</Text>
+              <Text style={styles.meta}>{job.salaryText} · {job.jobType} · {job.workMode}</Text>
+              <Badge label={`Status: ${job.status}`} tone={job.status === 'active' ? undefined : 'amber'} />
+            </Card>
+          ))}
+        </>
+      ) : null}
       <PrimaryButton title={t('customer.postTask')} onPress={() => rootNavigation.navigate('PostGig')} />
     </Page>
   );
@@ -136,12 +164,9 @@ function CustomerRequestsScreen() {
 
 function CustomerMapTab() {
   const { t } = useTranslation();
-  const { gigs, authUid, workerLocation, locationSharingLive } = useAppState();
+  const { gigs, authUid, employerProfile, workerLocation, locationSharingLive } = useAppState();
   const rootNavigation = useNavigation<RootNavigation>();
-  const activeGig = gigs.find((gig) => (
-    (gig.customerUid === authUid || (!gig.customerUid && gig.customer.startsWith('You')))
-    && gig.status === 'accepted'
-  ));
+  const activeGig = gigs.find((gig) => isOwnEmployerGig(gig, authUid, employerProfile?._id) && gig.status === 'accepted');
   return (
     <Page>
       <Heading>{t('gig.liveMap')}</Heading>
@@ -154,8 +179,19 @@ function CustomerMapTab() {
 
 function CustomerProfileScreen() {
   const { t } = useTranslation();
-  const { language, setLanguage, setRole, logout } = useAppState();
+  const { currentUser, employerProfile, language, setLanguage, setRole, logout } = useAppState();
   const languages = [{ code: 'en' as const, label: 'English' }, { code: 'hi' as const, label: 'हिंदी' }, { code: 'mr' as const, label: 'मराठी' }];
+  const displayName = employerProfile?.companyName || currentUser?.fullName || t('customer.you');
+  const initial = displayName.charAt(0).toUpperCase();
+
+  const handleSwitchRole = async () => {
+    try {
+      await setRole('worker');
+    } catch (error) {
+      Alert.alert(t('common.error'), error instanceof Error ? error.message : undefined);
+    }
+  };
+
   const handleLogout = async () => {
     try {
       await logout();
@@ -167,7 +203,14 @@ function CustomerProfileScreen() {
   return (
     <Page>
       <Heading>{t('customer.profile')}</Heading>
-      <Card style={styles.profileCard}><View style={styles.profileAvatar}><Text style={styles.profileInitial}>Y</Text></View><View style={{ flex: 1 }}><Text style={styles.customerName}>{t('customer.you')}</Text><Text style={styles.meta}>{t('gig.nagpur')}</Text></View><Badge label={t('customer.customerBadge')} /></Card>
+      <Card style={styles.profileCard}>
+        <View style={styles.profileAvatar}><Text style={styles.profileInitial}>{initial}</Text></View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.customerName}>{displayName}</Text>
+          <Text style={styles.meta}>{currentUser?.email || t('gig.nagpur')}</Text>
+        </View>
+        <Badge label={t('customer.customerBadge')} />
+      </Card>
       <Card style={{ gap: 12 }}>
         <Text style={styles.sectionTitle}>{t('profile.language')}</Text>
         <View style={styles.languageRow}>{languages.map((item) => (
@@ -178,7 +221,7 @@ function CustomerProfileScreen() {
       </Card>
       <PrimaryButton title={t('profile.switchWorker')} onPress={() => Alert.alert(t('profile.switchWorker'), t('gig.switchRolePrompt'), [
         { text: t('common.cancel'), style: 'cancel' },
-        { text: t('common.continue'), onPress: () => setRole('worker') },
+        { text: t('common.continue'), onPress: () => { void handleSwitchRole(); } },
       ])} />
       <Pressable onPress={() => { void handleLogout(); }} style={styles.logoutButton}><Text style={styles.logoutText}>{t('profile.logout')}</Text></Pressable>
     </Page>
@@ -195,7 +238,8 @@ function Step({ number, title, body }: { number: string; title: string; body: st
 
 export function PostGigScreen({ navigation }: PostGigProps) {
   const { t } = useTranslation();
-  const { publishGig } = useAppState();
+  const { publishGig, publishJobListing } = useAppState();
+  const [postMode, setPostMode] = useState<'gig' | 'job'>('gig');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [payout, setPayout] = useState('');
@@ -210,27 +254,38 @@ export function PostGigScreen({ navigation }: PostGigProps) {
       setError(t('customer.taskValidation'));
       return;
     }
-    const point = coordinatesForArea(area);
     setPublishing(true);
     setError('');
     try {
-      await publishGig({
-        title: title.trim(),
-        description: description.trim(),
-        area: area.trim(),
-        payout: fixedPayout,
-        category,
-        latitude: point.latitude,
-        longitude: point.longitude,
-        etaMinutes: 45,
-        distanceKm: 0,
-      });
-      Alert.alert(t('customer.requestPosted'), t('customer.fixedPayoutNotice', { payout: fixedPayout }), [{ text: t('common.continue'), onPress: () => navigation.goBack() }]);
+      if (postMode === 'gig') {
+        const point = coordinatesForArea(area);
+        await publishGig({
+          title: title.trim(),
+          description: description.trim(),
+          area: area.trim(),
+          payout: fixedPayout,
+          category,
+          latitude: point.latitude,
+          longitude: point.longitude,
+        });
+        Alert.alert(t('customer.requestPosted'), t('customer.fixedPayoutNotice', { payout: fixedPayout }), [{ text: t('common.continue'), onPress: () => navigation.goBack() }]);
+      } else {
+        const created = await publishJobListing({
+          title: title.trim(),
+          description: description.trim(),
+          salaryMin: fixedPayout,
+          salaryMax: fixedPayout,
+          workMode: 'onsite',
+          jobType: 'full-time',
+        });
+        const msg = created.status === 'active'
+          ? 'Your job opening is live in Available jobs.'
+          : 'Saved as draft in Firestore (active job publishing requires verified employer status).';
+        Alert.alert('Job saved', msg, [{ text: t('common.continue'), onPress: () => navigation.goBack() }]);
+      }
     } catch (publishError) {
-      console.error('Unable to publish gig', publishError);
-      setError(publishError instanceof RealtimeDatabaseConfigurationError
-        ? t('customer.taskDatabaseNotConfigured')
-        : t('customer.taskPublishFailed'));
+      console.error('Unable to publish', publishError);
+      setError(publishError instanceof Error ? publishError.message : t('customer.taskPublishFailed'));
     } finally {
       setPublishing(false);
     }
@@ -239,19 +294,31 @@ export function PostGigScreen({ navigation }: PostGigProps) {
   return (
     <Page>
       <Text style={styles.postEyebrow}>{t('customer.postEyebrow')}</Text>
-      <Heading>{t('customer.postTitle')}</Heading>
-      <BodyText>{t('customer.postDescription')}</BodyText>
-      <Input label={t('customer.taskTitle')} placeholder={t('customer.taskExample')} value={title} onChangeText={setTitle} />
-      <Input label={t('customer.taskDetails')} placeholder={t('customer.taskDetailsHint')} value={description} onChangeText={setDescription} multiline textAlignVertical="top" style={{ minHeight: 100, paddingTop: 12 }} />
-      <Text style={styles.sectionTitle}>{t('customer.chooseTrade')}</Text>
-      <View style={styles.categoryGrid}>{categoryOptions.map((item) => (
-        <Pressable key={item} onPress={() => setCategory(item)} style={[styles.categoryChip, category === item && styles.categoryChipActive]}>
-          <Text style={[styles.categoryText, category === item && styles.categoryTextActive]}>{t(`gig.category.${item}`)}</Text>
+      <Heading>{postMode === 'gig' ? t('customer.postTitle') : 'Post a job opening'}</Heading>
+      <View style={styles.categoryGrid}>
+        <Pressable onPress={() => setPostMode('gig')} style={[styles.categoryChip, postMode === 'gig' && styles.categoryChipActive]}>
+          <Text style={[styles.categoryText, postMode === 'gig' && styles.categoryTextActive]}>One-time Gig</Text>
         </Pressable>
-      ))}</View>
+        <Pressable onPress={() => setPostMode('job')} style={[styles.categoryChip, postMode === 'job' && styles.categoryChipActive]}>
+          <Text style={[styles.categoryText, postMode === 'job' && styles.categoryTextActive]}>Job Opening</Text>
+        </Pressable>
+      </View>
+      <BodyText>{t('customer.postDescription')}</BodyText>
+      <Input label={t('customer.taskTitle')} placeholder={postMode === 'gig' ? t('customer.taskExample') : 'e.g. Site Electrician'} value={title} onChangeText={setTitle} />
+      <Input label={t('customer.taskDetails')} placeholder={t('customer.taskDetailsHint')} value={description} onChangeText={setDescription} multiline textAlignVertical="top" style={{ minHeight: 100, paddingTop: 12 }} />
+      {postMode === 'gig' ? (
+        <>
+          <Text style={styles.sectionTitle}>{t('customer.chooseTrade')}</Text>
+          <View style={styles.categoryGrid}>{categoryOptions.map((item) => (
+            <Pressable key={item} onPress={() => setCategory(item)} style={[styles.categoryChip, category === item && styles.categoryChipActive]}>
+              <Text style={[styles.categoryText, category === item && styles.categoryTextActive]}>{t(`gig.category.${item}`)}</Text>
+            </Pressable>
+          ))}</View>
+        </>
+      ) : null}
       <Card style={styles.fixedPriceCard}>
-        <Text style={styles.priceLabel}>{t('customer.fixedPayout')}</Text>
-        <View style={styles.priceInputRow}><Text style={styles.rupee}>₹</Text><TextInput value={payout} onChangeText={(value) => setPayout(value.replace(/\D/g, '').slice(0, 7))} keyboardType="number-pad" placeholder="500" placeholderTextColor={colors.secondary} style={styles.priceInput} /></View>
+        <Text style={styles.priceLabel}>{postMode === 'gig' ? t('customer.fixedPayout') : 'Monthly salary (₹)'}</Text>
+        <View style={styles.priceInputRow}><Text style={styles.rupee}>₹</Text><TextInput value={payout} onChangeText={(value) => setPayout(value.replace(/\D/g, '').slice(0, 7))} keyboardType="number-pad" placeholder={postMode === 'gig' ? '500' : '20000'} placeholderTextColor={colors.secondary} style={styles.priceInput} /></View>
         <Text style={styles.fixedHint}>{t('customer.fixedPayoutHint')}</Text>
       </Card>
       <Input label={t('customer.area')} placeholder={t('customer.areaHint')} value={area} onChangeText={setArea} />

@@ -5,7 +5,7 @@ import { BriefcaseBusiness, House, Check, ShieldCheck } from 'lucide-react-nativ
 import { useTranslation } from 'react-i18next';
 import { RootStackParamList } from '../../App';
 import { BodyText, Card, Heading, Input, LanguagePicker, Page, PrimaryButton, SecondaryButton } from '../components/ui';
-import { createEmailAccount, isFirebaseConfigured, signInWithEmail } from '../services/firebaseAuth';
+import { ApiError, loginAccount, registerAccount } from '../services/api';
 import { useAppState } from '../state/AppContext';
 import { colors, spacing } from '../theme';
 
@@ -84,7 +84,9 @@ export function RoleSelectionScreen({ navigation }: RoleProps) {
 
 export function LoginScreen({ navigation }: LoginProps) {
   const { t } = useTranslation();
-  const { pendingRole, setRole } = useAppState();
+  const { pendingRole, language, completeAuthSession } = useAppState();
+  const [fullName, setFullName] = useState('');
+  const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -93,42 +95,44 @@ export function LoginScreen({ navigation }: LoginProps) {
 
   const submit = async () => {
     setError('');
-    if (!isFirebaseConfigured()) {
-      setError(t('auth.setupRequired'));
-      return;
-    }
     if (!email.trim() || !password) {
       setError(t('auth.fieldsRequired'));
       return;
     }
+    if (creatingAccount && !fullName.trim()) {
+      setError('Please enter your full name.');
+      return;
+    }
+    if (creatingAccount && password.length < 8) {
+      setError('Password must be at least 8 characters.');
+      return;
+    }
 
+    const activeRole = pendingRole ?? 'worker';
     setBusy(true);
     try {
-      if (creatingAccount) {
-        await createEmailAccount(email, password);
-      } else {
-        await signInWithEmail(email, password);
-      }
-      setRole(pendingRole ?? 'worker');
+      const result = creatingAccount
+        ? await registerAccount({
+            fullName: fullName.trim(),
+            email: email.trim(),
+            password,
+            ...(phone.trim() ? { phone: phone.trim() } : {}),
+            role: activeRole,
+            preferredLanguage: language,
+          })
+        : await loginAccount({
+            email: email.trim(),
+            password,
+          });
+
+      await completeAuthSession(result.user, result.token, activeRole);
     } catch (authError) {
-      console.warn('Unable to authenticate with email and password', authError);
-      const code = typeof authError === 'object' && authError !== null && 'code' in authError
-        ? String(authError.code)
-        : '';
-      const messageKey = code === 'auth/invalid-email'
-        ? 'auth.invalidEmail'
-        : code === 'auth/email-already-in-use'
-          ? 'auth.emailInUse'
-          : code === 'auth/weak-password'
-            ? 'auth.weakPassword'
-            : code === 'auth/invalid-credential' || code === 'auth/user-not-found' || code === 'auth/wrong-password'
-              ? 'auth.invalidCredentials'
-              : code === 'auth/network-request-failed'
-                ? 'auth.networkError'
-                : code === 'auth/operation-not-allowed'
-                  ? 'auth.providerDisabled'
-                  : 'auth.authFailed';
-      setError(t(messageKey));
+      console.warn('Authentication error:', authError);
+      if (authError instanceof ApiError) {
+        setError(authError.message);
+      } else {
+        setError(t('auth.networkError'));
+      }
     } finally {
       setBusy(false);
     }
@@ -140,6 +144,24 @@ export function LoginScreen({ navigation }: LoginProps) {
       <View style={styles.authMark}><BriefcaseBusiness size={22} color={colors.primary} /></View>
       <Heading>{t(creatingAccount ? 'auth.createAccountTitle' : 'auth.signInTitle')}</Heading>
       <BodyText>{t('auth.emailBody')}</BodyText>
+      {creatingAccount ? (
+        <>
+          <Input
+            label="Full name"
+            value={fullName}
+            onChangeText={(text) => { setFullName(text); setError(''); }}
+            autoCapitalize="words"
+            placeholder="Your full name"
+          />
+          <Input
+            label="Phone (optional)"
+            value={phone}
+            onChangeText={(text) => { setPhone(text); setError(''); }}
+            keyboardType="phone-pad"
+            placeholder="+91 98XXXXXXXX"
+          />
+        </>
+      ) : null}
       <Input
         label={t('auth.email')}
         value={email}
