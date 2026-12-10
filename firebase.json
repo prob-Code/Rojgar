@@ -3,10 +3,10 @@
     "rules": "database.rules.json"
   },
   "functions": {
-    "source": "functions",
+    "source": "backend",
     "runtime": "nodejs22",
     "predeploy": [
-      "npm --prefix functions run build"
+      "npm --prefix backend run build"
     ]
   },
   "emulators": {

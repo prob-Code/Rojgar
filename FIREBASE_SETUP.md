@@ -25,6 +25,8 @@ Email/password authentication and Realtime Database task sharing use the Firebas
 
    The Routes API key is used only by the Cloud Function; do not put it in the mobile app or commit it.
 
+The Firebase Cloud Function source and its independent Node.js package live in `backend/`. Firebase CLI builds this folder before deployment.
+
 ## Configure Google Maps and build
 
 Create separate Android and iOS Google Maps SDK keys. Restrict each key to its platform and app identifier. Supply them as build environment variables (do not commit keys):

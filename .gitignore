@@ -38,9 +38,9 @@ yarn-error.*
 /google-services.json
 /GoogleService-Info.plist
 /.firebaserc
-/functions/.env*
-/functions/service-account*.json
-/functions/lib/
+/backend/.env*
+/backend/service-account*.json
+/backend/lib/
 
 # typescript
 *.tsbuildinfo
