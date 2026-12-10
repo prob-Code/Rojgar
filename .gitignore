@@ -32,6 +32,15 @@ yarn-error.*
 
 # local env files
 .env*.local
+.env
+
+# Firebase native app configuration and credentials
+/google-services.json
+/GoogleService-Info.plist
+/.firebaserc
+/functions/.env*
+/functions/service-account*.json
+/functions/lib/
 
 # typescript
 *.tsbuildinfo

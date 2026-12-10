@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Text, View, StyleSheet } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as Location from 'expo-location';
@@ -6,24 +6,51 @@ import { useTranslation } from 'react-i18next';
 import { RootStackParamList } from '../../App';
 import { LiveGigMap, MapStatus } from '../components/gigs';
 import { BodyText, Card, EmptyState, Heading, Page, PrimaryButton } from '../components/ui';
+import { GigRoute, getGigRoute } from '../services/gigRoutes';
+import { distanceInKm } from '../services/recommendations';
 import { useAppState } from '../state/AppContext';
+import { LocationPoint } from '../data/gigs';
 import { colors } from '../theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'GigMap'>;
 
 export function GigMapScreen({ route, navigation }: Props) {
   const { t } = useTranslation();
-  const { gigs, role, workerLocation, locationSharingLive, setWorkerLocation, setLocationSharingLive } = useAppState();
-  const gig = route.params.gigId ? gigs.find((item) => item.id === route.params.gigId) : undefined;
-  const shouldTrackWorker = role === 'worker' && gig?.status === 'accepted';
+  const {
+    gigs,
+    role,
+    authUid,
+    workerLocation,
+    locationSharingLive,
+    setWorkerLocation,
+    setLocationSharingLive,
+  } = useAppState();
+  const gigIdParam = route.params?.gigId;
+  const gig = gigIdParam ? gigs.find((item) => item.id === gigIdParam) : undefined;
+  const shouldTrackWorker = role === 'worker'
+    && gig?.status === 'accepted'
+    && (!gig.customerUid || gig.workerUid === authUid);
+  const isRemoteGig = Boolean(gig?.customerUid);
   const [loading, setLoading] = useState(shouldTrackWorker);
   const [locationError, setLocationError] = useState('');
+  const [remoteWorkerLocation, setRemoteWorkerLocation] = useState<LocationPoint | null>(null);
+  const [remoteLocationLive, setRemoteLocationLive] = useState(false);
+  const [routeResult, setRouteResult] = useState<GigRoute | null>(null);
+  const [routeError, setRouteError] = useState('');
+  const routeRequestInFlight = useRef(false);
+  const lastRouteOrigin = useRef<LocationPoint | null>(null);
+  const routeGigId = useRef<string | null>(null);
+  const displayedWorkerLocation = role === 'worker' || !isRemoteGig ? workerLocation : remoteWorkerLocation;
+  const displayedLocationLive = role === 'worker' || !isRemoteGig ? locationSharingLive : remoteLocationLive;
+  const gigId = gig?.id;
+  const gigStatus = gig?.status;
+  const gigWorkerUid = gig?.workerUid;
 
   useEffect(() => {
     let active = true;
     let subscription: Location.LocationSubscription | undefined;
 
-    if (!shouldTrackWorker) {
+    if (!shouldTrackWorker || !gigId) {
       setLoading(false);
       return () => { active = false; };
     }
@@ -42,7 +69,8 @@ export function GigMapScreen({ route, navigation }: Props) {
 
         const initial = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
         if (!active) return;
-        setWorkerLocation({ latitude: initial.coords.latitude, longitude: initial.coords.longitude });
+        const initialPoint: LocationPoint = { latitude: initial.coords.latitude, longitude: initial.coords.longitude };
+        setWorkerLocation(initialPoint);
         setLocationSharingLive(true);
         setLocationError('');
         setLoading(false);
@@ -51,7 +79,8 @@ export function GigMapScreen({ route, navigation }: Props) {
           { accuracy: Location.Accuracy.Balanced, distanceInterval: 8, timeInterval: 5000 },
           (position) => {
             if (!active) return;
-            setWorkerLocation({ latitude: position.coords.latitude, longitude: position.coords.longitude });
+            const point = { latitude: position.coords.latitude, longitude: position.coords.longitude };
+            setWorkerLocation(point);
             setLocationSharingLive(true);
             setLocationError('');
           },
@@ -59,7 +88,7 @@ export function GigMapScreen({ route, navigation }: Props) {
         if (active) subscription = nextSubscription;
         else nextSubscription.remove();
       } catch (error) {
-        console.error('Unable to start gig location tracking', error);
+        console.warn('Unable to start gig location tracking', error);
         if (active) {
           setLocationError(t('gig.locationUnavailable'));
           setLoading(false);
@@ -72,13 +101,63 @@ export function GigMapScreen({ route, navigation }: Props) {
     return () => {
       active = false;
       subscription?.remove();
-      if (shouldTrackWorker) setLocationSharingLive(false);
+      if (shouldTrackWorker) {
+        setLocationSharingLive(false);
+      }
     };
-  }, [setLocationSharingLive, setWorkerLocation, shouldTrackWorker, t]);
+  }, [
+    gigId,
+    setLocationSharingLive,
+    setWorkerLocation,
+    shouldTrackWorker,
+    t,
+  ]);
 
-  const sharedTracking = role === 'worker' ? locationSharingLive && !!workerLocation : false;
-  const customerHasWorker = role === 'employer' && !!gig?.workerId;
-  const locationDescription = customerHasWorker && !locationSharingLive
+  useEffect(() => {
+    if (!isRemoteGig) {
+      setRemoteWorkerLocation(null);
+      setRemoteLocationLive(false);
+    }
+  }, [isRemoteGig]);
+
+  useEffect(() => {
+    if (routeGigId.current !== gigId) {
+      routeGigId.current = gigId ?? null;
+      lastRouteOrigin.current = null;
+      setRouteResult(null);
+      setRouteError('');
+    }
+    if (!isRemoteGig || gigStatus !== 'accepted' || !displayedLocationLive || !displayedWorkerLocation || !gigId) {
+      setRouteResult(null);
+      setRouteError('');
+      lastRouteOrigin.current = null;
+      return;
+    }
+    if (routeRequestInFlight.current) return;
+    const previousOrigin = lastRouteOrigin.current;
+    if (previousOrigin && distanceInKm(previousOrigin, displayedWorkerLocation) < 0.25) return;
+
+    let active = true;
+    const origin: LocationPoint = displayedWorkerLocation;
+    lastRouteOrigin.current = origin;
+    routeRequestInFlight.current = true;
+    setRouteError('');
+    void getGigRoute(gigId).then((result) => {
+      if (active) setRouteResult(result);
+    }).catch((error: unknown) => {
+      console.error('Unable to load road directions', error);
+      if (active) {
+        setRouteResult(null);
+        setRouteError(t('gig.routeUnavailable'));
+      }
+    }).finally(() => {
+      routeRequestInFlight.current = false;
+    });
+    return () => { active = false; };
+  }, [displayedLocationLive, displayedWorkerLocation, gigId, gigStatus, isRemoteGig, t]);
+
+  const customerHasWorker = role === 'employer' && Boolean(gig?.workerUid || gig?.workerId);
+  const locationDescription = customerHasWorker && !displayedLocationLive
     ? t('gig.locationNeedsConnection')
     : undefined;
 
@@ -98,16 +177,24 @@ export function GigMapScreen({ route, navigation }: Props) {
           {gig.workerId ? <Text style={styles.workerName}>{gig.workerId}</Text> : null}
         </Card>
       ) : <BodyText>{t('gig.mapNearbyDescription')}</BodyText>}
-      <LiveGigMap gig={gig} gigs={gigs} workerLocation={workerLocation} showWorkerLocation={locationSharingLive} loading={loading} />
+      <LiveGigMap
+        gig={gig}
+        gigs={gigs}
+        workerLocation={displayedWorkerLocation}
+        showWorkerLocation={displayedLocationLive}
+        loading={loading}
+        route={routeResult}
+      />
       {shouldTrackWorker ? (
-        <MapStatus live={sharedTracking} error={locationError || undefined} />
+        <MapStatus live={locationSharingLive} error={locationError || undefined} />
       ) : customerHasWorker ? (
-        <MapStatus live={locationSharingLive} error={locationDescription} />
+        <MapStatus live={displayedLocationLive} error={locationDescription || locationError || undefined} />
       ) : (
         <Card style={styles.infoCard}><Text style={styles.infoText}>{t('gig.mapInfo')}</Text></Card>
       )}
+      {routeError ? <Card style={styles.infoCard}><Text style={styles.infoText}>{routeError}</Text></Card> : null}
       {!workerLocation && shouldTrackWorker && !loading && !locationError ? <EmptyState title={t('gig.locationWaiting')} detail={t('gig.locationPermissionHint')} /> : null}
-      {role === 'employer' && !gig?.workerId ? <PrimaryButton title={t('customer.requestsTitle')} onPress={() => navigation.goBack()} /> : null}
+      {role === 'employer' && !(gig?.workerUid || gig?.workerId) ? <PrimaryButton title={t('customer.requestsTitle')} onPress={() => navigation.goBack()} /> : null}
       <View style={styles.disclaimerCard}><Text style={styles.disclaimerText}>{t('gig.mapDisclaimer')}</Text></View>
     </Page>
   );

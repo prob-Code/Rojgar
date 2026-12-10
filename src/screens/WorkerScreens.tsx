@@ -76,6 +76,16 @@ function NearbyGigsScreen({ navigation }: NearbyProps) {
   const filtered = recommendations.filter((gig) => `${gig.title} ${gig.area} ${gig.category} ${gig.description}`.toLowerCase().includes(query.toLowerCase()));
   const activeGig = gigs.find((gig) => gig.status === 'accepted');
 
+  const acceptTask = async (gigId: string) => {
+    try {
+      if (await acceptGig(gigId)) rootNavigation.navigate('GigMap', { gigId });
+      else Alert.alert(t('gig.unavailableTitle'), t('gig.unavailableBody'));
+    } catch (error) {
+      console.error('Unable to accept gig', error);
+      Alert.alert(t('common.error'));
+    }
+  };
+
   const useCurrentLocation = async () => {
     try {
       const permission = await Location.requestForegroundPermissionsAsync();
@@ -93,10 +103,7 @@ function NearbyGigsScreen({ navigation }: NearbyProps) {
 
   const confirmGigAcceptance = (gig: Gig) => Alert.alert(t('gig.acceptTitle'), t('gig.acceptPrompt', { payout: gig.payout }), [
     { text: t('common.cancel'), style: 'cancel' },
-    { text: t('gig.confirmAccept', { payout: gig.payout }), onPress: () => {
-      if (acceptGig(gig.id)) rootNavigation.navigate('GigMap', { gigId: gig.id });
-      else Alert.alert(t('gig.unavailableTitle'), t('gig.unavailableBody'));
-    } },
+    { text: t('gig.confirmAccept', { payout: gig.payout }), onPress: () => { void acceptTask(gig.id); } },
   ]);
 
   return (
@@ -158,6 +165,14 @@ function MyGigsScreen() {
   const { t } = useTranslation();
   const { gigs, completeGig } = useAppState();
   const rootNavigation = useNavigation<RootNavigation>();
+  const markComplete = async (gigId: string) => {
+    try {
+      await completeGig(gigId);
+    } catch (error) {
+      console.error('Unable to complete gig', error);
+      Alert.alert(t('common.error'));
+    }
+  };
   const mine = gigs.filter((gig) => gig.status !== 'open');
   return (
     <Page>
@@ -169,7 +184,7 @@ function MyGigsScreen() {
           {gig.status === 'accepted' ? (
             <View style={styles.myGigActions}>
               <PrimaryButton compact title={t('gig.trackWorker')} onPress={() => rootNavigation.navigate('GigMap', { gigId: gig.id })} />
-              <Pressable onPress={() => completeGig(gig.id)} style={styles.completeButton}><Text style={styles.completeText}>{t('gig.markComplete')}</Text></Pressable>
+              <Pressable onPress={() => { void markComplete(gig.id); }} style={styles.completeButton}><Text style={styles.completeText}>{t('gig.markComplete')}</Text></Pressable>
             </View>
           ) : <Badge label={t('gig.completed')} />}
         </Card>
@@ -197,6 +212,15 @@ function SavedGigsScreen() {
   const { t } = useTranslation();
   const { gigs, savedIds, toggleSaved, acceptGig } = useAppState();
   const rootNavigation = useNavigation<RootNavigation>();
+  const acceptTask = async (gigId: string) => {
+    try {
+      if (await acceptGig(gigId)) rootNavigation.navigate('GigMap', { gigId });
+      else Alert.alert(t('gig.unavailableTitle'), t('gig.unavailableBody'));
+    } catch (error) {
+      console.error('Unable to accept gig', error);
+      Alert.alert(t('common.error'));
+    }
+  };
   const saved = gigs.filter((gig) => savedIds.includes(gig.id));
   return (
     <Page>
@@ -204,10 +228,7 @@ function SavedGigsScreen() {
       {saved.length ? saved.map((gig) => (
         <GigCard key={gig.id} gig={gig} saved onSave={() => toggleSaved(gig.id)} onAccept={() => Alert.alert(t('gig.acceptTitle'), t('gig.acceptPrompt', { payout: gig.payout }), [
           { text: t('common.cancel'), style: 'cancel' },
-          { text: t('gig.confirmAccept', { payout: gig.payout }), onPress: () => {
-            if (acceptGig(gig.id)) rootNavigation.navigate('GigMap', { gigId: gig.id });
-            else Alert.alert(t('gig.unavailableTitle'), t('gig.unavailableBody'));
-          } },
+          { text: t('gig.confirmAccept', { payout: gig.payout }), onPress: () => { void acceptTask(gig.id); } },
         ])} onOpen={() => rootNavigation.navigate('GigDetails', { gigId: gig.id })} />
       )) : <EmptyState title={t('gig.noSavedGigs')} detail={t('gig.saveForLater')} />}
     </Page>
@@ -218,6 +239,14 @@ function WorkerProfileScreen() {
   const { t } = useTranslation();
   const { language, setLanguage, workerSkill, setWorkerSkill, setRole, logout } = useAppState();
   const languages = [{ code: 'en' as const, label: 'English' }, { code: 'hi' as const, label: 'हिंदी' }, { code: 'mr' as const, label: 'मराठी' }];
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } catch (error) {
+      console.error('Unable to sign out', error);
+      Alert.alert(t('common.error'));
+    }
+  };
   return (
     <Page>
       <Heading>{t('tabs.profile')}</Heading>
@@ -243,7 +272,7 @@ function WorkerProfileScreen() {
         { text: t('common.cancel'), style: 'cancel' },
         { text: t('common.continue'), onPress: () => setRole('employer') },
       ])} />
-      <Pressable onPress={logout} style={styles.logoutButton}><Text style={styles.logoutText}>{t('profile.logout')}</Text></Pressable>
+      <Pressable onPress={() => { void handleLogout(); }} style={styles.logoutButton}><Text style={styles.logoutText}>{t('profile.logout')}</Text></Pressable>
     </Page>
   );
 }
@@ -251,6 +280,23 @@ function WorkerProfileScreen() {
 export function GigDetailsScreen({ route, navigation }: GigDetailsProps) {
   const { t } = useTranslation();
   const { gigs, acceptGig, completeGig } = useAppState();
+  const acceptTask = async (gigId: string) => {
+    try {
+      if (await acceptGig(gigId)) navigation.navigate('GigMap', { gigId });
+      else Alert.alert(t('gig.unavailableTitle'), t('gig.unavailableBody'));
+    } catch (error) {
+      console.error('Unable to accept gig', error);
+      Alert.alert(t('common.error'));
+    }
+  };
+  const markComplete = async (gigId: string) => {
+    try {
+      await completeGig(gigId);
+    } catch (error) {
+      console.error('Unable to complete gig', error);
+      Alert.alert(t('common.error'));
+    }
+  };
   const gig = gigs.find((item) => item.id === route.params.gigId);
   if (!gig) return <Page><EmptyState title={t('gig.unavailableTitle')} detail={t('gig.unavailableBody')} /></Page>;
   return (
@@ -264,12 +310,9 @@ export function GigDetailsScreen({ route, navigation }: GigDetailsProps) {
       <View style={styles.detailBottom}>
         {gig.status === 'open' ? <PrimaryButton title={t('gig.acceptFor', { payout: gig.payout })} onPress={() => Alert.alert(t('gig.acceptTitle'), t('gig.acceptPrompt', { payout: gig.payout }), [
           { text: t('common.cancel'), style: 'cancel' },
-          { text: t('gig.confirmAccept', { payout: gig.payout }), onPress: () => {
-            if (acceptGig(gig.id)) navigation.navigate('GigMap', { gigId: gig.id });
-            else Alert.alert(t('gig.unavailableTitle'), t('gig.unavailableBody'));
-          } },
+          { text: t('gig.confirmAccept', { payout: gig.payout }), onPress: () => { void acceptTask(gig.id); } },
         ])} /> : gig.status === 'accepted' ? <PrimaryButton title={t('gig.trackWorker')} onPress={() => navigation.navigate('GigMap', { gigId: gig.id })} /> : <Badge label={t('gig.completed')} />}
-        {gig.status === 'accepted' ? <Pressable onPress={() => completeGig(gig.id)} style={styles.completeButton}><Text style={styles.completeText}>{t('gig.markComplete')}</Text></Pressable> : null}
+        {gig.status === 'accepted' ? <Pressable onPress={() => { void markComplete(gig.id); }} style={styles.completeButton}><Text style={styles.completeText}>{t('gig.markComplete')}</Text></Pressable> : null}
       </View>
     </Page>
   );

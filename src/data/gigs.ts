@@ -18,6 +18,8 @@ export type Gig = {
   distanceKm: number;
   etaMinutes: number;
   status: GigStatus;
+  customerUid?: string;
+  workerUid?: string;
   workerId?: string;
   createdAt: string;
 };

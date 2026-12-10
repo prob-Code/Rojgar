@@ -1,9 +1,11 @@
-import React, { useEffect, useMemo, useRef } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Clock3, MapPin, Sparkles } from 'lucide-react-native';
-import { WebView } from 'react-native-webview';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, UIManager, View } from 'react-native';
+import { Clock3, House, MapPin, Sparkles, UserRound } from 'lucide-react-native';
+import type { Region } from 'react-native-maps';
 import { useTranslation } from 'react-i18next';
 import { Gig, LocationPoint } from '../data/gigs';
+import { GigRoute } from '../services/gigRoutes';
+import { distanceInKm } from '../services/recommendations';
 import { colors } from '../theme';
 import { BodyText, Card, PrimaryButton } from './ui';
 
@@ -37,6 +39,9 @@ export function GigCard({
 }) {
   const { t } = useTranslation();
   const distance = distanceKm ?? gig.distanceKm;
+  const distanceLabel = distanceKm !== undefined || distance > 0
+    ? `${gig.area} · ${distance.toFixed(1)} km`
+    : gig.area;
   return (
     <Card style={styles.gigCard}>
       <View style={styles.gigHeading}>
@@ -50,7 +55,7 @@ export function GigCard({
         {onSave ? <Pressable onPress={onSave} hitSlop={9}><Text style={styles.saveLabel}>{saved ? '♥' : '♡'}</Text></Pressable> : null}
       </View>
       <View style={styles.gigMeta}>
-        <View style={styles.metaItem}><MapPin size={13} color={colors.secondary} /><Text style={styles.metaText}>{gig.area} · {distance.toFixed(1)} km</Text></View>
+        <View style={styles.metaItem}><MapPin size={13} color={colors.secondary} /><Text style={styles.metaText}>{distanceLabel}</Text></View>
         <View style={styles.metaItem}><Clock3 size={13} color={colors.secondary} /><Text style={styles.metaText}>{t('gig.timeEstimate', { minutes: gig.etaMinutes })}</Text></View>
       </View>
       <View style={styles.payRow}>
@@ -66,27 +71,23 @@ export function GigCard({
   );
 }
 
-type MapMarker = { latitude: number; longitude: number; title: string; subtitle: string; kind: 'worker' | 'gig' };
+class MapErrorBoundary extends React.Component<{ children: React.ReactNode; fallback: React.ReactNode }, { hasError: boolean }> {
+  state = { hasError: false };
 
-function mapDocument(markers: MapMarker[], route: LocationPoint[] = []): string {
-  const markerData = JSON.stringify(markers).replace(/</g, '\\u003c');
-  const routeData = JSON.stringify(route).replace(/</g, '\\u003c');
-  return `<!DOCTYPE html>
-<html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<style>html,body,#map{height:100%;margin:0;background:#eef3ef;font-family:Arial,sans-serif}.leaflet-popup-content-wrapper{border-radius:12px}.pin{width:34px;height:34px;border-radius:17px;border:3px solid white;box-shadow:0 2px 8px #0003;color:white;display:flex;align-items:center;justify-content:center;font-size:15px}.worker{background:#159B75}.gig{background:#172B28}.label{font-weight:700;font-size:13px}.sub{color:#71807B;font-size:11px;margin-top:3px}</style>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script></head>
-<body><div id="map"></div><script>
-const markers=${markerData}; const path=${routeData}; const center=markers.length?markers[0]:{latitude:21.1458,longitude:79.0882};
-const map=L.map('map',{zoomControl:false,scrollWheelZoom:false}).setView([center.latitude,center.longitude],14);
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map);
-function popupContent(title,subtitle){const box=document.createElement('div');const heading=document.createElement('div');heading.className='label';heading.textContent=title;const detail=document.createElement('div');detail.className='sub';detail.textContent=subtitle;box.appendChild(heading);box.appendChild(detail);return box}
-markers.forEach(m=>{const icon=L.divIcon({className:'',html:'<div class="pin '+m.kind+'">'+(m.kind==='worker'?'●':'₹')+'</div>',iconSize:[34,34],iconAnchor:[17,17]});L.marker([m.latitude,m.longitude],{icon}).addTo(map).bindPopup(popupContent(m.title,m.subtitle))});
-if(path.length>1)L.polyline(path.map(p=>[p.latitude,p.longitude]),{color:'#159B75',weight:4,dashArray:'8 8'}).addTo(map);
-if(markers.length>1)map.fitBounds(markers.map(m=>[m.latitude,m.longitude]),{padding:[40,40],maxZoom:15});
-const destination=path.length?path[0]:null;let workerMarker=null;let routeLine=null;
-window.updateWorkerPosition=function(lat,lng){const icon=L.divIcon({className:'',html:'<div class="pin worker">●</div>',iconSize:[34,34],iconAnchor:[17,17]});if(workerMarker)workerMarker.setLatLng([lat,lng]);else workerMarker=L.marker([lat,lng],{icon}).addTo(map).bindPopup(popupContent('Gig worker','Live location'));if(destination){if(routeLine)routeLine.setLatLngs([[lat,lng],[destination.latitude,destination.longitude]]);else routeLine=L.polyline([[lat,lng],[destination.latitude,destination.longitude]],{color:'#159B75',weight:4,dashArray:'8 8'}).addTo(map);map.fitBounds([[lat,lng],[destination.latitude,destination.longitude]],{padding:[40,40],maxZoom:15});}};
-</script></body></html>`;
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: unknown) {
+    console.warn('Native map unavailable, using fallback view:', error);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return this.props.fallback;
+    }
+    return this.props.children;
+  }
 }
 
 export function LiveGigMap({
@@ -95,52 +96,171 @@ export function LiveGigMap({
   workerLocation,
   showWorkerLocation = false,
   loading = false,
+  route,
 }: {
   gig?: Gig;
   gigs?: Gig[];
   workerLocation: LocationPoint | null;
   showWorkerLocation?: boolean;
   loading?: boolean;
+  route?: GigRoute | null;
 }) {
   const { t } = useTranslation();
-  const mapRef = useRef<WebView<{}> | null>(null);
-  const mapLoaded = useRef(false);
-  const markers = useMemo<MapMarker[]>(() => {
-    const points: MapMarker[] = [];
-    const selected = gig ? [gig] : gigs.filter((item) => item.status === 'open').slice(0, 6);
-    selected.forEach((item) => points.push({ latitude: item.latitude, longitude: item.longitude, title: item.title, subtitle: `₹${item.payout} · ${item.area}`, kind: 'gig' }));
-    if (points.length === 0) points.push({ latitude: 21.1458, longitude: 79.0882, title: t('home.location'), subtitle: t('gig.nagpur'), kind: 'gig' });
-    return points;
-  }, [gig, gigs, t]);
-  const path = gig ? [{ latitude: gig.latitude, longitude: gig.longitude }] : [];
-  const html = useMemo(() => mapDocument(markers, path), [markers, path]);
+
+  const mapsModule = useMemo(() => {
+    if (Platform.OS === 'web') return null;
+    const hasNativeMap = Boolean(
+      UIManager.hasViewManagerConfig?.('RNMapsMapView')
+      || UIManager.hasViewManagerConfig?.('AIRMap'),
+    );
+    if (!hasNativeMap) return null;
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      return require('react-native-maps') as typeof import('react-native-maps');
+    } catch {
+      return null;
+    }
+  }, []);
+  const mapsAvailable = Boolean(mapsModule);
+
+  const mapRef = useRef<import('react-native-maps').default | null>(null);
+  const lastFit = useRef<{ key: string; workerLocation: LocationPoint | null } | null>(null);
+  const [mapReady, setMapReady] = useState(false);
+  const markers = useMemo(() => gig ? [gig] : gigs.filter((item) => item.status === 'open').slice(0, 6), [gig, gigs]);
+  const visibleCoordinates = useMemo<LocationPoint[]>(() => [
+    ...markers.map(({ latitude, longitude }) => ({ latitude, longitude })),
+    ...(showWorkerLocation && workerLocation ? [workerLocation] : []),
+  ], [markers, showWorkerLocation, workerLocation]);
+  const routeCoordinates = useMemo<LocationPoint[]>(() => (
+    gig && showWorkerLocation && workerLocation
+      ? route?.coordinates.length
+        ? route.coordinates
+        : [workerLocation, { latitude: gig.latitude, longitude: gig.longitude }]
+      : []
+  ), [gig, route, showWorkerLocation, workerLocation]);
+  const initialRegion = useMemo<Region>(() => {
+    const points = visibleCoordinates.length
+      ? visibleCoordinates
+      : [{ latitude: 21.1458, longitude: 79.0882 }];
+    const latitudes = points.map((point) => point.latitude);
+    const longitudes = points.map((point) => point.longitude);
+    const latitudeDelta = Math.max(0.015, Math.max(...latitudes) - Math.min(...latitudes) + 0.02);
+    const longitudeDelta = Math.max(0.015, Math.max(...longitudes) - Math.min(...longitudes) + 0.02);
+    return {
+      latitude: (Math.max(...latitudes) + Math.min(...latitudes)) / 2,
+      longitude: (Math.max(...longitudes) + Math.min(...longitudes)) / 2,
+      latitudeDelta,
+      longitudeDelta,
+    };
+  }, [visibleCoordinates]);
 
   useEffect(() => {
-    if (!mapLoaded.current || !showWorkerLocation || !workerLocation) return;
-    mapRef.current?.injectJavaScript(`window.updateWorkerPosition(${workerLocation.latitude},${workerLocation.longitude}); true;`);
-  }, [showWorkerLocation, workerLocation]);
+    if (!mapsAvailable || !mapReady || visibleCoordinates.length === 0) return;
+    const key = `${gig?.id ?? 'nearby'}:${showWorkerLocation}`;
+    const previousFit = lastFit.current;
+    const workerMoved = showWorkerLocation
+      && workerLocation
+      && (!previousFit?.workerLocation || distanceInKm(previousFit.workerLocation, workerLocation) > 0.3);
+    if (previousFit?.key === key && !workerMoved) return;
+
+    if (visibleCoordinates.length > 1) {
+      mapRef.current?.fitToCoordinates(visibleCoordinates, {
+        edgePadding: { top: 76, right: 48, bottom: 56, left: 48 },
+        animated: true,
+      });
+    } else if (visibleCoordinates.length > 0) {
+      const point = visibleCoordinates[0];
+      mapRef.current?.animateToRegion({
+        ...point,
+        latitudeDelta: 0.02,
+        longitudeDelta: 0.02,
+      }, 350);
+    }
+    lastFit.current = {
+      key,
+      workerLocation: showWorkerLocation ? workerLocation : null,
+    };
+  }, [gig?.id, mapReady, mapsAvailable, showWorkerLocation, visibleCoordinates, workerLocation]);
+
+  const distanceToTask = !route && routeCoordinates.length >= 2
+    ? distanceInKm(routeCoordinates[0], routeCoordinates[1]).toFixed(1)
+    : null;
+
+  useEffect(() => {
+    if (showWorkerLocation) return;
+    lastFit.current = null;
+  }, [showWorkerLocation]);
+
+  const fallbackView = (
+    <View style={styles.mapPlaceholder}>
+      <View style={styles.mapPlaceholderIcon}><MapPin size={24} color={colors.primary} /></View>
+      <Text style={styles.mapPlaceholderText}>{gig ? `${gig.area} · ₹${gig.payout}` : t('gig.nagpur')}</Text>
+      <Text style={styles.mapPlaceholderSub}>{t('gig.mapLoading')}</Text>
+    </View>
+  );
+
+  const NativeMapView = mapsModule?.default;
+  const NativeMarker = mapsModule?.Marker;
+  const NativePolyline = mapsModule?.Polyline;
 
   return (
     <View style={styles.mapContainer}>
-      <WebView<{}>
-        ref={mapRef}
-        source={{ html, baseUrl: 'https://localhost' }}
-        originWhitelist={['*']}
-        javaScriptEnabled
-        domStorageEnabled
-        mixedContentMode="always"
-        scrollEnabled={false}
-        style={styles.map}
-        accessibilityLabel={t('gig.mapLabel')}
-        onLoadEnd={() => {
-          mapLoaded.current = true;
-          if (showWorkerLocation && workerLocation) {
-            mapRef.current?.injectJavaScript(`window.updateWorkerPosition(${workerLocation.latitude},${workerLocation.longitude}); true;`);
-          }
-        }}
-      />
+      {mapsAvailable && NativeMapView && NativeMarker && NativePolyline ? (
+        <MapErrorBoundary fallback={fallbackView}>
+          <NativeMapView
+            ref={mapRef}
+            initialRegion={initialRegion}
+            style={styles.map}
+            accessibilityLabel={t('gig.mapLabel')}
+            onMapReady={() => setMapReady(true)}
+            showsUserLocation={false}
+            showsMyLocationButton={false}
+            showsCompass
+            toolbarEnabled={false}
+            loadingEnabled
+          >
+            {markers.map((item) => (
+              <NativeMarker
+                key={item.id}
+                coordinate={{ latitude: item.latitude, longitude: item.longitude }}
+                title={item.title}
+                description={`₹${item.payout} · ${item.area}`}
+                tracksViewChanges={false}
+              >
+                <View style={styles.taskMarker}><House size={17} color="#FFFFFF" /></View>
+              </NativeMarker>
+            ))}
+            {showWorkerLocation && workerLocation ? (
+              <NativeMarker
+                coordinate={workerLocation}
+                title={t('gig.workerMarker')}
+                description={t('gig.liveLocation')}
+                tracksViewChanges={false}
+              >
+                <View style={styles.workerMarker}><UserRound size={17} color="#FFFFFF" /></View>
+              </NativeMarker>
+            ) : null}
+            {routeCoordinates.length >= 2 ? (
+              <NativePolyline coordinates={routeCoordinates} strokeColor={colors.primary} strokeWidth={5} />
+            ) : null}
+          </NativeMapView>
+        </MapErrorBoundary>
+      ) : fallbackView}
+      {route || distanceToTask ? (
+        <View pointerEvents="none" style={styles.distanceCard}>
+          <View style={styles.distanceIcon}><MapPin size={17} color={colors.primary} /></View>
+          <View style={{ gap: 2 }}>
+            <Text style={styles.distanceTitle}>{route ? t('gig.estimatedArrival') : t('gig.locationLive')}</Text>
+            <Text style={styles.distanceText}>{route
+              ? t('gig.routeSummary', {
+                minutes: Math.ceil(route.durationSeconds / 60),
+                distance: (route.distanceMeters / 1000).toFixed(1),
+              })
+              : t('gig.distanceToTask', { distance: distanceToTask })}</Text>
+          </View>
+        </View>
+      ) : null}
       {loading ? <View style={styles.loadingOverlay}><ActivityIndicator color={colors.primary} /></View> : null}
-      <View style={styles.attribution}><Text style={styles.attributionText}>© OpenStreetMap</Text></View>
     </View>
   );
 }
@@ -175,11 +295,19 @@ const styles = StyleSheet.create({
   timeText: { color: colors.secondary, fontSize: 10, marginTop: 3 },
   matchRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
   matchText: { color: colors.primaryDark, fontSize: 10, fontWeight: '600' },
-  mapContainer: { height: 310, overflow: 'hidden', borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: '#eef3ef' },
-  map: { flex: 1, backgroundColor: '#eef3ef' },
+  mapContainer: { height: 350, overflow: 'hidden', borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: '#eef3ef' },
+  map: { flex: 1 },
+  mapPlaceholder: { height: 350, padding: 20, gap: 8, overflow: 'hidden', borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: '#eef3ef', alignItems: 'center', justifyContent: 'center' },
+  mapPlaceholderIcon: { width: 48, height: 48, borderRadius: 16, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  mapPlaceholderText: { color: colors.ink, fontSize: 15, fontWeight: '700', textAlign: 'center' },
+  mapPlaceholderSub: { color: colors.secondary, fontSize: 12, textAlign: 'center' },
+  taskMarker: { width: 36, height: 36, borderRadius: 18, borderWidth: 3, borderColor: '#FFFFFF', backgroundColor: colors.primaryDark, alignItems: 'center', justifyContent: 'center', elevation: 5 },
+  workerMarker: { width: 40, height: 40, borderRadius: 20, borderWidth: 3, borderColor: '#FFFFFF', backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', elevation: 6 },
+  distanceCard: { position: 'absolute', top: 12, left: 12, right: 12, minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 14, backgroundColor: '#FFFFFFF2', elevation: 4 },
+  distanceIcon: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  distanceTitle: { color: colors.ink, fontSize: 12, fontWeight: '700' },
+  distanceText: { color: colors.secondary, fontSize: 11 },
   loadingOverlay: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF99' },
-  attribution: { position: 'absolute', right: 6, bottom: 4, paddingHorizontal: 4, backgroundColor: '#FFFFFFCC', borderRadius: 4 },
-  attributionText: { color: colors.secondary, fontSize: 8 },
   locationStatus: { flexDirection: 'row', gap: 10, alignItems: 'center' },
   liveStatus: { backgroundColor: '#F3FBF7' },
   pausedStatus: { backgroundColor: '#FAFAF9' },

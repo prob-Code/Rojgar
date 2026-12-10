@@ -1,0 +1,67 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "gigs": {
+      ".indexOn": ["status", "customerUid", "workerUid"],
+      ".read": "auth != null && ((query.orderByChild == 'status' && query.equalTo == 'open') || (query.orderByChild == 'customerUid' && query.equalTo == auth.uid) || (query.orderByChild == 'workerUid' && query.equalTo == auth.uid))",
+      "$gigId": {
+        "title": {
+          ".validate": "newData.isString()"
+        },
+        "customer": {
+          ".validate": "newData.isString()"
+        },
+        "customerUid": {
+          ".validate": "newData.isString()"
+        },
+        "description": {
+          ".validate": "newData.isString()"
+        },
+        "area": {
+          ".validate": "newData.isString()"
+        },
+        "payout": {
+          ".validate": "newData.isNumber() && newData.val() > 0"
+        },
+        "category": {
+          ".validate": "newData.val() == 'plumbing' || newData.val() == 'electrical' || newData.val() == 'carpentry' || newData.val() == 'cleaning' || newData.val() == 'delivery' || newData.val() == 'other'"
+        },
+        "etaMinutes": {
+          ".validate": "newData.isNumber() && newData.val() > 0"
+        },
+        "workerUid": {
+          ".validate": "!newData.exists() || newData.isString()"
+        },
+        "workerId": {
+          ".validate": "!newData.exists() || newData.isString()"
+        },
+        "id": {
+          ".validate": "newData.val() == $gigId"
+        },
+        "distanceKm": {
+          ".validate": "!data.exists() || newData.val() == data.val()"
+        },
+        "createdAt": {
+          ".validate": "!data.exists() || newData.val() == data.val()"
+        },
+        "latitude": {
+          ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
+        },
+        "longitude": {
+          ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
+        },
+        ".read": "auth != null && (data.child('status').val() == 'open' || data.child('customerUid').val() == auth.uid || data.child('workerUid').val() == auth.uid)",
+        ".write": "auth != null && ((!data.exists() && newData.child('customerUid').val() == auth.uid && newData.child('status').val() == 'open' && newData.child('workerUid').val() == null) || (data.child('customerUid').val() == auth.uid && newData.child('customerUid').val() == auth.uid && data.child('status').val() == 'open' && newData.child('status').val() == 'open' && newData.child('workerUid').val() == data.child('workerUid').val()) || (data.child('status').val() == 'open' && data.child('workerUid').val() == null && newData.child('status').val() == 'accepted' && newData.child('workerUid').val() == auth.uid && newData.child('customerUid').val() == data.child('customerUid').val() && newData.child('title').val() == data.child('title').val() && newData.child('customer').val() == data.child('customer').val() && newData.child('description').val() == data.child('description').val() && newData.child('area').val() == data.child('area').val() && newData.child('payout').val() == data.child('payout').val() && newData.child('category').val() == data.child('category').val() && newData.child('latitude').val() == data.child('latitude').val() && newData.child('longitude').val() == data.child('longitude').val() && newData.child('etaMinutes').val() == data.child('etaMinutes').val()) || (data.child('status').val() == 'accepted' && newData.child('status').val() == 'completed' && (data.child('customerUid').val() == auth.uid || data.child('workerUid').val() == auth.uid) && newData.child('customerUid').val() == data.child('customerUid').val() && newData.child('workerUid').val() == data.child('workerUid').val() && newData.child('title').val() == data.child('title').val() && newData.child('customer').val() == data.child('customer').val() && newData.child('description').val() == data.child('description').val() && newData.child('area').val() == data.child('area').val() && newData.child('payout').val() == data.child('payout').val() && newData.child('category').val() == data.child('category').val() && newData.child('latitude').val() == data.child('latitude').val() && newData.child('longitude').val() == data.child('longitude').val() && newData.child('etaMinutes').val() == data.child('etaMinutes').val()))",
+        ".validate": "newData.hasChildren(['id', 'title', 'customer', 'customerUid', 'description', 'area', 'payout', 'category', 'latitude', 'longitude', 'distanceKm', 'etaMinutes', 'status', 'createdAt']) && newData.child('id').val() == $gigId && newData.child('payout').isNumber() && newData.child('latitude').isNumber() && newData.child('longitude').isNumber() && newData.child('distanceKm').isNumber() && newData.child('etaMinutes').isNumber() && (newData.child('status').val() == 'open' || newData.child('status').val() == 'accepted' || newData.child('status').val() == 'completed')"
+      }
+    },
+    "gigLocations": {
+      "$gigId": {
+        ".read": "auth != null && (!data.exists() || data.child('updatedAt').val() > now - 120000) && (root.child('gigs').child($gigId).child('workerUid').val() == auth.uid || (root.child('gigs').child($gigId).child('customerUid').val() == auth.uid && root.child('gigs').child($gigId).child('status').val() == 'accepted'))",
+        ".write": "auth != null && ((!newData.exists() && (root.child('gigs').child($gigId).child('workerUid').val() == auth.uid || root.child('gigs').child($gigId).child('customerUid').val() == auth.uid)) || (root.child('gigs').child($gigId).child('status').val() == 'accepted' && root.child('gigs').child($gigId).child('workerUid').val() == auth.uid && newData.child('workerUid').val() == auth.uid))",
+        ".validate": "!newData.exists() || (newData.hasChildren(['latitude', 'longitude', 'workerUid', 'updatedAt']) && newData.child('latitude').isNumber() && newData.child('latitude').val() >= -90 && newData.child('latitude').val() <= 90 && newData.child('longitude').isNumber() && newData.child('longitude').val() >= -180 && newData.child('longitude').val() <= 180 && newData.child('workerUid').val() == auth.uid && newData.child('updatedAt').isNumber())"
+      }
+    }
+  }
+}

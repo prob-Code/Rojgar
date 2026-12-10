@@ -1,17 +1,17 @@
 import React, { useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { BriefcaseBusiness, House, Check, ChevronRight, ShieldCheck } from 'lucide-react-native';
+import { BriefcaseBusiness, House, Check, ShieldCheck } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { RootStackParamList } from '../../App';
 import { BodyText, Card, Heading, Input, LanguagePicker, Page, PrimaryButton, SecondaryButton } from '../components/ui';
+import { createEmailAccount, isFirebaseConfigured, signInWithEmail } from '../services/firebaseAuth';
 import { useAppState } from '../state/AppContext';
 import { colors, spacing } from '../theme';
 
 type WelcomeProps = NativeStackScreenProps<RootStackParamList, 'Welcome'>;
 type RoleProps = NativeStackScreenProps<RootStackParamList, 'RoleSelection'>;
 type LoginProps = NativeStackScreenProps<RootStackParamList, 'Login'>;
-type OtpProps = NativeStackScreenProps<RootStackParamList, 'VerifyOtp'>;
 
 export function WelcomeScreen({ navigation }: WelcomeProps) {
   const { t } = useTranslation();
@@ -84,65 +84,96 @@ export function RoleSelectionScreen({ navigation }: RoleProps) {
 
 export function LoginScreen({ navigation }: LoginProps) {
   const { t } = useTranslation();
-  const [phone, setPhone] = useState('');
+  const { pendingRole, setRole } = useAppState();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [creatingAccount, setCreatingAccount] = useState(false);
+
+  const submit = async () => {
+    setError('');
+    if (!isFirebaseConfigured()) {
+      setError(t('auth.setupRequired'));
+      return;
+    }
+    if (!email.trim() || !password) {
+      setError(t('auth.fieldsRequired'));
+      return;
+    }
+
+    setBusy(true);
+    try {
+      if (creatingAccount) {
+        await createEmailAccount(email, password);
+      } else {
+        await signInWithEmail(email, password);
+      }
+      setRole(pendingRole ?? 'worker');
+    } catch (authError) {
+      console.warn('Unable to authenticate with email and password', authError);
+      const code = typeof authError === 'object' && authError !== null && 'code' in authError
+        ? String(authError.code)
+        : '';
+      const messageKey = code === 'auth/invalid-email'
+        ? 'auth.invalidEmail'
+        : code === 'auth/email-already-in-use'
+          ? 'auth.emailInUse'
+          : code === 'auth/weak-password'
+            ? 'auth.weakPassword'
+            : code === 'auth/invalid-credential' || code === 'auth/user-not-found' || code === 'auth/wrong-password'
+              ? 'auth.invalidCredentials'
+              : code === 'auth/network-request-failed'
+                ? 'auth.networkError'
+                : code === 'auth/operation-not-allowed'
+                  ? 'auth.providerDisabled'
+                  : 'auth.authFailed';
+      setError(t(messageKey));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <Page>
       <Pressable onPress={() => navigation.goBack()} style={styles.backRow}><Text style={styles.backText}>‹  {t('common.back')}</Text></Pressable>
       <View style={styles.authMark}><BriefcaseBusiness size={22} color={colors.primary} /></View>
-      <Heading>{t('auth.phoneTitle')}</Heading>
-      <BodyText>{t('auth.phoneBody')}</BodyText>
+      <Heading>{t(creatingAccount ? 'auth.createAccountTitle' : 'auth.signInTitle')}</Heading>
+      <BodyText>{t('auth.emailBody')}</BodyText>
       <Input
-        label={t('auth.phonePlaceholder')}
-        value={phone}
-        onChangeText={(text) => { setPhone(text.replace(/\D/g, '').slice(0, 10)); setError(''); }}
-        keyboardType="phone-pad"
-        maxLength={10}
-        placeholder="98765 43210"
+        label={t('auth.email')}
+        value={email}
+        onChangeText={(text) => { setEmail(text); setError(''); }}
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoComplete="email"
+        textContentType="emailAddress"
+        placeholder="name@example.com"
+      />
+      <Input
+        label={t('auth.password')}
+        value={password}
+        onChangeText={(text) => { setPassword(text); setError(''); }}
+        secureTextEntry
+        autoCapitalize="none"
+        autoComplete={creatingAccount ? 'new-password' : 'current-password'}
+        textContentType={creatingAccount ? 'newPassword' : 'password'}
+        placeholder={t('auth.password')}
       />
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
-      <PrimaryButton title={t('auth.sendOtp')} onPress={() => {
-        if (phone.length !== 10) {
-          setError(t('auth.phonePlaceholder'));
-          return;
-        }
-        navigation.navigate('VerifyOtp', { phone });
-      }} />
+      <PrimaryButton
+        title={busy ? t('common.loading') : t(creatingAccount ? 'auth.createAccount' : 'auth.signIn')}
+        disabled={busy}
+        onPress={submit}
+      />
+      <Pressable
+        disabled={busy}
+        onPress={() => { setCreatingAccount((current) => !current); setError(''); }}
+        style={styles.authToggle}
+      >
+        <Text style={styles.linkText}>{t(creatingAccount ? 'auth.haveAccount' : 'auth.needAccount')}</Text>
+      </Pressable>
       <BodyText style={styles.terms}>{t('auth.terms')}</BodyText>
-    </Page>
-  );
-}
-
-export function OtpScreen({ navigation, route }: OtpProps) {
-  const { t } = useTranslation();
-  const { pendingRole, setRole } = useAppState();
-  const [code, setCode] = useState('');
-  const [error, setError] = useState('');
-  return (
-    <Page>
-      <Pressable onPress={() => navigation.goBack()} style={styles.backRow}><Text style={styles.backText}>‹  {t('common.back')}</Text></Pressable>
-      <View style={styles.authMark}><ShieldCheck size={22} color={colors.primary} /></View>
-      <Heading>{t('auth.otpTitle')}</Heading>
-      <BodyText>{t('auth.otpSent', { phone: route.params.phone })}</BodyText>
-      <Input
-        label="OTP"
-        value={code}
-        onChangeText={(text) => { setCode(text.replace(/\D/g, '').slice(0, 6)); setError(''); }}
-        keyboardType="number-pad"
-        maxLength={6}
-        placeholder="••••••"
-        textContentType="oneTimeCode"
-      />
-      <Text style={styles.demoCode}>{t('auth.demoCode')}</Text>
-      {error ? <Text style={styles.errorText}>{error}</Text> : null}
-      <PrimaryButton title={t('auth.verify')} onPress={() => {
-        if (code !== '123456') {
-          setError(t('common.error'));
-          return;
-        }
-        setRole(pendingRole ?? 'worker');
-      }} />
-      <Pressable onPress={() => setCode('123456')} style={styles.resendRow}><Text style={styles.linkText}>{t('auth.demoCode')}</Text><ChevronRight size={15} color={colors.primary} /></Pressable>
     </Page>
   );
 }
@@ -173,8 +204,7 @@ const styles = StyleSheet.create({
   radioSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
   authMark: { width: 48, height: 48, borderRadius: 15, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', marginTop: 16 },
   terms: { textAlign: 'center', fontSize: 11, marginTop: 10 },
-  demoCode: { color: colors.primaryDark, fontSize: 12, fontWeight: '600' },
+  authToggle: { alignSelf: 'center', paddingVertical: 6 },
   errorText: { color: colors.error, fontSize: 12 },
-  resendRow: { flexDirection: 'row', alignItems: 'center', alignSelf: 'center', paddingVertical: 6 },
   linkText: { color: colors.primary, fontSize: 13, fontWeight: '700' },
 });

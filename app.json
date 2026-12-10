@@ -7,9 +7,11 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.rojgarsatthii.app"
     },
     "android": {
+      "package": "com.rojgarsatthii.app",
       "adaptiveIcon": {
         "backgroundColor": "#159B75",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -30,6 +32,11 @@
         }
       ],
       "expo-status-bar"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "340d937a-8a2a-41d4-98c4-6d50b3a1b695"
+      }
+    }
   }
 }

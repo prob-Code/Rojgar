@@ -1,12 +1,14 @@
+import React from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { AppProvider, useAppState } from './src/state/AppContext';
 import { initializeI18n } from './src/i18n';
 import { colors } from './src/theme';
-import { WelcomeScreen, RoleSelectionScreen, LoginScreen, OtpScreen } from './src/screens/Onboarding';
+import { WelcomeScreen, RoleSelectionScreen, LoginScreen } from './src/screens/Onboarding';
 import { GigDetailsScreen, WorkerTabs } from './src/screens/WorkerScreens';
 import { EmployerTabs, PostGigScreen } from './src/screens/EmployerScreens';
 import { AssistantScreen } from './src/screens/AssistantScreen';
@@ -18,7 +20,6 @@ export type RootStackParamList = {
   Welcome: undefined;
   RoleSelection: undefined;
   Login: undefined;
-  VerifyOtp: { phone: string };
   WorkerTabs: undefined;
   EmployerTabs: undefined;
   GigDetails: { gigId: string };
@@ -67,7 +68,6 @@ function AppNavigator() {
             <Stack.Screen name="Welcome" component={WelcomeScreen} />
             <Stack.Screen name="RoleSelection" component={RoleSelectionScreen} />
             <Stack.Screen name="Login" component={LoginScreen} />
-            <Stack.Screen name="VerifyOtp" component={OtpScreen} />
           </>
         )}
       </Stack.Navigator>
@@ -75,10 +75,45 @@ function AppNavigator() {
   );
 }
 
+type ErrorBoundaryState = { hasError: boolean };
+
+class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, ErrorBoundaryState> {
+  state: ErrorBoundaryState = { hasError: false };
+
+  static getDerivedStateFromError(): ErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: unknown) {
+    console.warn('Recovered from render error:', error);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: colors.background, gap: 12 }}>
+          <Text style={{ color: colors.ink, fontSize: 18, fontWeight: '700', textAlign: 'center' }}>Something went wrong</Text>
+          <Pressable
+            onPress={() => this.setState({ hasError: false })}
+            style={{ backgroundColor: colors.primary, borderRadius: 12, paddingHorizontal: 20, paddingVertical: 12 }}
+          >
+            <Text style={{ color: '#fff', fontSize: 14, fontWeight: '700' }}>Reload screen</Text>
+          </Pressable>
+        </View>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function App() {
   return (
-    <AppProvider>
-      <AppNavigator />
-    </AppProvider>
+    <SafeAreaProvider>
+      <AppErrorBoundary>
+        <AppProvider>
+          <AppNavigator />
+        </AppProvider>
+      </AppErrorBoundary>
+    </SafeAreaProvider>
   );
 }

@@ -11,6 +11,7 @@ import { GigCard, LiveGigMap } from '../components/gigs';
 import { useAppState } from '../state/AppContext';
 import { colors } from '../theme';
 import { coordinatesForArea, Gig } from '../data/gigs';
+import { RealtimeDatabaseConfigurationError } from '../services/gigsRealtime';
 
 type CustomerTabsParamList = {
   Home: undefined;
@@ -52,9 +53,9 @@ export function EmployerTabs() {
 
 function CustomerHomeScreen() {
   const { t } = useTranslation();
-  const { gigs } = useAppState();
+  const { gigs, authUid } = useAppState();
   const rootNavigation = useNavigation<RootNavigation>();
-  const ownGigs = gigs.filter((gig) => gig.customer.startsWith('You'));
+  const ownGigs = gigs.filter((gig) => gig.customerUid === authUid || (!gig.customerUid && gig.customer.startsWith('You')));
   const activeGigs = ownGigs.filter((gig) => gig.status === 'accepted');
   return (
     <Page>
@@ -99,9 +100,17 @@ function CustomerHomeScreen() {
 
 function CustomerRequestsScreen() {
   const { t } = useTranslation();
-  const { gigs, completeGig } = useAppState();
+  const { gigs, authUid, completeGig } = useAppState();
   const rootNavigation = useNavigation<RootNavigation>();
-  const ownGigs = gigs.filter((gig) => gig.customer.startsWith('You'));
+  const ownGigs = gigs.filter((gig) => gig.customerUid === authUid || (!gig.customerUid && gig.customer.startsWith('You')));
+  const markComplete = async (gigId: string) => {
+    try {
+      await completeGig(gigId);
+    } catch (error) {
+      console.error('Unable to complete gig', error);
+      Alert.alert(t('common.error'));
+    }
+  };
   return (
     <Page>
       <Heading>{t('customer.requestsTitle')}</Heading>
@@ -114,7 +123,7 @@ function CustomerRequestsScreen() {
               <>
                 <Badge label={t('customer.workerAccepted')} />
                 <PrimaryButton compact title={t('gig.trackWorker')} onPress={() => rootNavigation.navigate('GigMap', { gigId: gig.id })} />
-                <Pressable onPress={() => completeGig(gig.id)}><Text style={styles.completeText}>{t('gig.markComplete')}</Text></Pressable>
+                <Pressable onPress={() => { void markComplete(gig.id); }}><Text style={styles.completeText}>{t('gig.markComplete')}</Text></Pressable>
               </>
             ) : <Badge label={t('gig.completed')} tone="neutral" />}
           </View>
@@ -127,9 +136,12 @@ function CustomerRequestsScreen() {
 
 function CustomerMapTab() {
   const { t } = useTranslation();
-  const { gigs, workerLocation, locationSharingLive } = useAppState();
+  const { gigs, authUid, workerLocation, locationSharingLive } = useAppState();
   const rootNavigation = useNavigation<RootNavigation>();
-  const activeGig = gigs.find((gig) => gig.customer.startsWith('You') && gig.status === 'accepted');
+  const activeGig = gigs.find((gig) => (
+    (gig.customerUid === authUid || (!gig.customerUid && gig.customer.startsWith('You')))
+    && gig.status === 'accepted'
+  ));
   return (
     <Page>
       <Heading>{t('gig.liveMap')}</Heading>
@@ -144,6 +156,14 @@ function CustomerProfileScreen() {
   const { t } = useTranslation();
   const { language, setLanguage, setRole, logout } = useAppState();
   const languages = [{ code: 'en' as const, label: 'English' }, { code: 'hi' as const, label: 'हिंदी' }, { code: 'mr' as const, label: 'मराठी' }];
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } catch (error) {
+      console.error('Unable to sign out', error);
+      Alert.alert(t('common.error'));
+    }
+  };
   return (
     <Page>
       <Heading>{t('customer.profile')}</Heading>
@@ -160,7 +180,7 @@ function CustomerProfileScreen() {
         { text: t('common.cancel'), style: 'cancel' },
         { text: t('common.continue'), onPress: () => setRole('worker') },
       ])} />
-      <Pressable onPress={logout} style={styles.logoutButton}><Text style={styles.logoutText}>{t('profile.logout')}</Text></Pressable>
+      <Pressable onPress={() => { void handleLogout(); }} style={styles.logoutButton}><Text style={styles.logoutText}>{t('profile.logout')}</Text></Pressable>
     </Page>
   );
 }
@@ -182,25 +202,38 @@ export function PostGigScreen({ navigation }: PostGigProps) {
   const [area, setArea] = useState('Dharampeth');
   const [category, setCategory] = useState<Gig['category']>('plumbing');
   const [error, setError] = useState('');
+  const [publishing, setPublishing] = useState(false);
 
-  const publish = () => {
+  const publish = async () => {
     const fixedPayout = Number(payout);
     if (!title.trim() || !description.trim() || !area.trim() || !Number.isSafeInteger(fixedPayout) || fixedPayout < 1) {
       setError(t('customer.taskValidation'));
       return;
     }
     const point = coordinatesForArea(area);
-    publishGig({
-      title: title.trim(),
-      description: description.trim(),
-      area: area.trim(),
-      payout: fixedPayout,
-      category,
-      latitude: point.latitude,
-      longitude: point.longitude,
-      etaMinutes: 45,
-    });
-    Alert.alert(t('customer.requestPosted'), t('customer.fixedPayoutNotice', { payout: fixedPayout }), [{ text: t('common.continue'), onPress: () => navigation.goBack() }]);
+    setPublishing(true);
+    setError('');
+    try {
+      await publishGig({
+        title: title.trim(),
+        description: description.trim(),
+        area: area.trim(),
+        payout: fixedPayout,
+        category,
+        latitude: point.latitude,
+        longitude: point.longitude,
+        etaMinutes: 45,
+        distanceKm: 0,
+      });
+      Alert.alert(t('customer.requestPosted'), t('customer.fixedPayoutNotice', { payout: fixedPayout }), [{ text: t('common.continue'), onPress: () => navigation.goBack() }]);
+    } catch (publishError) {
+      console.error('Unable to publish gig', publishError);
+      setError(publishError instanceof RealtimeDatabaseConfigurationError
+        ? t('customer.taskDatabaseNotConfigured')
+        : t('customer.taskPublishFailed'));
+    } finally {
+      setPublishing(false);
+    }
   };
 
   return (
@@ -224,7 +257,7 @@ export function PostGigScreen({ navigation }: PostGigProps) {
       <Input label={t('customer.area')} placeholder={t('customer.areaHint')} value={area} onChangeText={setArea} />
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
       <Card style={styles.trustCard}><Text style={styles.trustTitle}>{t('customer.noHiddenFees')}</Text><Text style={styles.meta}>{t('customer.paymentTerms')}</Text></Card>
-      <PrimaryButton title={t('customer.publishTask')} onPress={publish} />
+      <PrimaryButton title={publishing ? t('common.loading') : t('customer.publishTask')} onPress={() => { void publish(); }} disabled={publishing} />
     </Page>
   );
 }

@@ -46,14 +46,16 @@ export function AssistantScreen() {
         ))}
       </View>
       <Card style={styles.composer}>
-        <Input
-          value={draft}
-          onChangeText={setDraft}
-          placeholder={t('assistant.prompt')}
-          returnKeyType="send"
-          onSubmitEditing={() => send(draft)}
-          style={styles.composerInput}
-        />
+        <View style={{ flex: 1 }}>
+          <Input
+            value={draft}
+            onChangeText={setDraft}
+            placeholder={t('assistant.prompt')}
+            returnKeyType="send"
+            onSubmitEditing={() => send(draft)}
+            style={styles.composerInput}
+          />
+        </View>
         <Pressable onPress={() => Alert.alert(t('assistant.title'), t('assistant.voiceSample'))} style={styles.voiceButton}><Mic size={18} color={colors.primary} /></Pressable>
         <Pressable onPress={() => send(draft)} style={styles.sendButton}><Send size={17} color="#fff" /></Pressable>
       </Card>
