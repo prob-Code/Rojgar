@@ -1,23 +1,119 @@
+/**
+ * Rojgar Sathii Design System - Production Ready
+ * Premium Indian gig-work marketplace
+ * 
+ * Color palette:
+ * - Primary: #153E35 (Deep Forest Green)
+ * - Secondary: #12A878 (Emerald Green)
+ * - Accent: #F5A623 (Warm Amber)
+ * - Background: #F5F6F3 (Warm Off-White)
+ * - Surface: #FFFFFF
+ * - Primary Text: #172B27
+ * - Secondary Text: #687571
+ * - Border: #E5EAE6
+ */
+
 export const colors = {
-  primary: '#159B75',
-  primaryDark: '#11785C',
-  background: '#F7F9F8',
+  // Primary palette - Deep Forest Green theme
+  primary: '#153E35',
+  primaryDark: '#12302D',
+  primaryLight: '#1E5A4A',
+  secondary: '#12A878',
+  secondaryLight: '#20C996',
+  accent: '#F5A623',
+  accentDark: '#E59823',
+  
+  // Background & Surface
+  background: '#F5F6F3',
   surface: '#FFFFFF',
-  ink: '#172B28',
-  secondary: '#71807B',
-  border: '#E8EEEA',
-  accent: '#EAF6F0',
-  success: '#16875E',
-  warning: '#D99432',
-  error: '#D94B4B',
-  muted: '#F1F4F2',
+  cardBackground: '#FAFCFB',
+  
+  // Text colors
+  primaryText: '#172B27',
+  secondaryText: '#687571',
+  mutedText: '#8C949E',
+  inverseText: '#FFFFFF',
+  ink: '#172B27',
+  
+  // Borders & Dividers
+  border: '#E5EAE6',
+  borderLight: '#F0F2F5',
+  
+  // Status colors
+  success: '#16865D',
+  successLight: '#2A9D8F',
+  warning: '#E9A23B',
+  warningLight: '#F2C94C',
+  error: '#D9534F',
+  errorLight: '#F06E5B',
+  
+  // Background elements
+  navBackground: '#FFFFFF',
+  tabInactive: '#A0AEC0',
+  
+  // Feedback
+  disabled: '#E2E8F0',
+  muted: '#8C949E',
 };
 
 export const spacing = {
-  xs: 4,
-  sm: 8,
-  md: 12,
-  lg: 16,
-  xl: 24,
-  xxl: 32,
+  xs: 2,
+  sm: 4,
+  md: 8,
+  lg: 12,
+  xl: 16,
+  xxl: 24,
+  xxxl: 32,
 };
+
+export const borderRadius = {
+  sm: 6,
+  md: 10,
+  lg: 14,
+  xl: 18,
+  full: 999,
+};
+
+export const shadows = {
+  sm: { shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 2, elevation: 1 },
+  md: { shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 4, elevation: 2 },
+  lg: { shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.1, shadowRadius: 6, elevation: 4 },
+};
+
+export const typography = {
+  // Font family - Inter, fallback to system sans-serif
+  fontFamily: {
+    regular: 'Inter-Regular',
+    medium: 'Inter-Medium',
+    semibold: 'Inter-SemiBold',
+    bold: 'Inter-Bold',
+  },
+  fontSize: {
+    xs: 10,
+    sm: 12,
+    md: 14,
+    lg: 16,
+    xl: 20,
+    xxl: 24,
+    xxxl: 32,
+    display: 40,
+  },
+  lineHeight: {
+    tight: 1.2,
+    normal: 1.5,
+    relaxed: 1.75,
+    display: 1.1,
+  },
+  fontWeight: {
+    normal: 400,
+    medium: 500,
+    semibold: 600,
+    bold: 700,
+  },
+};
+
+// Helper functions for consistent theming
+export const getColor = (colorKey: keyof typeof colors): string => colors[colorKey];
+export const getFontSize = (size: keyof typeof typography.fontSize): number => typography.fontSize[size];
+export const getFontWeight = (weight: keyof typeof typography.fontWeight): number => typography.fontWeight[weight];
+export const getLineHeight = (height: keyof typeof typography.lineHeight): number => typography.lineHeight[height];

@@ -1,4 +1,4 @@
-import { Gig, LocationPoint } from '../data/gigs';
+import { Gig, LocationPoint } from '../locales/data/gigs';
 
 const DEFAULT_LOCATION: LocationPoint = { latitude: 21.1458, longitude: 79.0882 };
 

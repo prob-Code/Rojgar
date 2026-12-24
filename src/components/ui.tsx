@@ -103,6 +103,33 @@ export function Toast({ message }: { message: string }) {
   return <View style={styles.toast}><Text style={styles.toastText}>{message}</Text></View>;
 }
 
+/** Minimal implementations for EmployerScreens.tsx compatibility */
+
+export function AppHeader({ title, subtitle, showBack = true, backColor = 'primary', rightActions = [], showNotifications = true, showProfile = false }: { title: string; subtitle?: string; showBack?: boolean; backColor?: 'primary' | 'secondary' | 'default'; rightActions?: React.ReactNode[]; showNotifications?: boolean; showProfile?: boolean }) {
+  return (
+    <View>
+      {showBack && <Text>‹</Text>}
+      {title && <Text>{title}</Text>}
+      {subtitle && <Text>{subtitle}</Text>}
+      {rightActions && <Text>Right Actions</Text>}
+      {showNotifications && <Text>Notifications</Text>}
+      {showProfile && <Text>Profile</Text>}
+    </View>
+  );
+}
+
+export function StatusBadge({ text, variant }: { text: string; variant?: string }) {
+  return <Text style={{ color: colors.primaryText }}>{text}</Text>;
+}
+
+export function SearchBar({ children }: { children: React.ReactNode }) {
+  return <View>{children}</View>;
+}
+
+export function Divider({}: {} = {}) {
+  return <View style={{ height: 1, width: '100%', backgroundColor: colors.borderLight }} />;
+}
+
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   page: { padding: spacing.lg, paddingBottom: 30, gap: spacing.lg },
@@ -154,4 +181,4 @@ const styles = StyleSheet.create({
   emptyDetail: { color: colors.secondary, fontSize: 13, textAlign: 'center', lineHeight: 20 },
   toast: { backgroundColor: colors.ink, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 12 },
   toastText: { color: '#fff', fontSize: 13, fontWeight: '600' },
-});
+});

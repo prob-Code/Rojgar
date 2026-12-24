@@ -15,6 +15,9 @@ module.exports = ({ config }) => {
     const projectId = googleServices.project_info?.project_id;
     const appId = client?.client_info?.mobilesdk_app_id;
     const apiKey = client?.api_key?.[0]?.current_key;
+    const googleWebClientId = client?.oauth_client?.find((oauthClient) => oauthClient.client_type === 3)?.client_id
+      || process.env.EXPO_PUBLIC_FIREBASE_GOOGLE_WEB_CLIENT_ID;
+    const googleAndroidClientId = client?.oauth_client?.find((oauthClient) => oauthClient.client_type === 1)?.client_id;
     const databaseURL = googleServices.project_info?.firebase_url
       || process.env.EXPO_PUBLIC_FIREBASE_DATABASE_URL;
 
@@ -28,6 +31,8 @@ module.exports = ({ config }) => {
       appId,
       authDomain: `${projectId}.firebaseapp.com`,
       projectId,
+      ...(googleWebClientId ? { googleWebClientId } : {}),
+      ...(googleAndroidClientId ? { googleAndroidClientId } : {}),
       ...(databaseURL ? { databaseURL } : {}),
     };
   }

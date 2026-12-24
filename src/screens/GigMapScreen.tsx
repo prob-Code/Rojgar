@@ -4,12 +4,12 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as Location from 'expo-location';
 import { useTranslation } from 'react-i18next';
 import { RootStackParamList } from '../../App';
-import { Badge, BodyText, Card, EmptyState, Heading, Page, PrimaryButton } from '../components/ui';
+import { BodyText, Card, EmptyState, Heading, Page, PrimaryButton } from '../components/ui';
 import { LiveGigMap, MapStatus } from '../components/gigs';
 import { GigRoute, getGigRoute } from '../services/gigRoutes';
 import { distanceInKm } from '../services/recommendations';
 import { useAppState } from '../state/AppContext';
-import { LocationPoint } from '../data/gigs';
+import { LocationPoint } from '../locales/data/gigs';
 import { colors } from '../theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'GigMap'>;
@@ -25,6 +25,7 @@ export function GigMapScreen({ route, navigation }: Props) {
     setWorkerLocation,
     setLocationSharingLive,
     markArrived,
+    completeGig,
   } = useAppState();
 
   const gigIdParam = route.params?.gigId;
@@ -38,6 +39,7 @@ export function GigMapScreen({ route, navigation }: Props) {
   const [routeResult, setRouteResult] = useState<GigRoute | null>(null);
   const [routeError, setRouteError] = useState('');
   const [arriving, setArriving] = useState(false);
+  const [completing, setCompleting] = useState(false);
 
   const routeRequestInFlight = useRef(false);
   const lastRouteOrigin = useRef<LocationPoint | null>(null);
@@ -157,6 +159,20 @@ export function GigMapScreen({ route, navigation }: Props) {
     }
   };
 
+  const handleComplete = async () => {
+    if (!gig) return;
+    setCompleting(true);
+    try {
+      await completeGig(gig.id);
+      Alert.alert(t('gig.completeSuccessTitle'), t('gig.completeSuccessBody'));
+      navigation.goBack();
+    } catch (error) {
+      Alert.alert(t('common.error'), error instanceof Error ? error.message : t('common.error'));
+    } finally {
+      setCompleting(false);
+    }
+  };
+
   const customerHasWorker = role === 'employer' && Boolean(gig?.workerUserId || gig?.workerId);
 
   return (
@@ -173,7 +189,7 @@ export function GigMapScreen({ route, navigation }: Props) {
           <Text style={styles.taskTitle}>{gig.title}</Text>
           <BodyText>{gig.status === 'accepted' ? t('gig.contractAccepted') : t(`gig.status.${gig.status}`)} · {gig.address || gig.area}</BodyText>
           {gig.workerId ? <Text style={styles.workerName}>{gig.workerId}</Text> : null}
-          {gig.arrivedAt ? <Badge label="Worker arrived at site" /> : null}
+          {gig.arrivedAt ? <Text style={styles.infoText}>Worker arrived at site</Text> : null}
         </Card>
       ) : <BodyText>{t('gig.mapNearbyDescription')}</BodyText>}
       <LiveGigMap
@@ -196,6 +212,13 @@ export function GigMapScreen({ route, navigation }: Props) {
           title={arriving ? t('common.loading') : 'Mark arrived at location'}
           disabled={arriving}
           onPress={() => { void handleArrive(); }}
+        />
+      ) : null}
+      {shouldTrackWorker && gig?.status === 'accepted' ? (
+        <PrimaryButton
+          title={completing ? t('common.loading') : t('gig.markComplete')}
+          disabled={completing}
+          onPress={() => { void handleComplete(); }}
         />
       ) : null}
       {routeError ? <Card style={styles.infoCard}><Text style={styles.infoText}>{routeError}</Text></Card> : null}

@@ -1,6 +1,6 @@
 # Firebase and live-map setup
 
-Email/password authentication and Realtime Database task sharing use the Firebase JavaScript SDK and work in Expo Go. Native location sharing and other native Firebase features require a development build.
+Email/password authentication and Realtime Database task sharing use the Firebase JavaScript SDK and work in Expo Go. Google sign-in and native location sharing require an installed development build; Google sign-in cannot run inside Expo Go.
 
 ## Configure the Firebase project
 
@@ -26,6 +26,55 @@ Email/password authentication and Realtime Database task sharing use the Firebas
    The Routes API key is used only by the Cloud Function; do not put it in the mobile app or commit it.
 
 The Firebase Cloud Function source and its independent Node.js package live in `backend/`. Firebase CLI builds this folder before deployment.
+
+## Configure Razorpay payments
+
+The customer pays the fixed task payout after the assigned worker marks the task complete. Razorpay orders are created and verified by Firebase callable functions; the Key Secret is never sent to the app.
+
+1. Enable Email/Password under Firebase Console > Authentication > Sign-in method. The app links its existing API sign-in to Firebase Auth so payment functions can verify the user.
+2. In the Razorpay Dashboard, use test credentials while testing. If a key has been shared in chat, logs, or source control, revoke it and create a replacement.
+3. Store the Razorpay test Key ID and Key Secret in Firebase Functions Secret Manager. Enter each value only at the CLI prompt:
+
+   ```powershell
+   firebase functions:secrets:set RAZORPAY_KEY_ID
+   firebase functions:secrets:set RAZORPAY_KEY_SECRET
+   firebase deploy --only functions,database
+   ```
+
+4. Install and launch a native development build. Razorpay's React Native SDK does not run in Expo Go:
+
+   ```powershell
+   npx expo run:android
+   ```
+
+   Create a new native build after adding the Razorpay SDK. The app can create an order only for a completed gig owned by the signed-in customer; Firebase records payment as paid only after the server verifies the Razorpay signature and captured payment.
+
+## Configure Rozgar AI
+
+Rozgar AI sends authenticated chat requests through a Firebase callable function to Groq. The Groq API key stays in Firebase Functions Secret Manager and is never included in the mobile app.
+
+1. Create a Groq API key in the Groq console. If a key has been shared in chat, logs, or source control, revoke it and create a replacement.
+2. From the repository root, store the replacement as a Firebase Functions secret and deploy the function:
+
+   ```powershell
+   firebase functions:secrets:set GROQ_API_KEY
+   firebase deploy --only functions
+   ```
+
+   Enter the key only into the Firebase CLI prompt. The callable requires a signed-in user and limits each user to 10 messages per minute. It uses Groq's `openai/gpt-oss-20b` chat model. See [Groq's supported models](https://console.groq.com/docs/models).
+
+## Configure Google sign-in
+
+1. In Firebase Console, open Authentication > Sign-in method and enable Google.
+2. Register the Android app's signing certificate SHA-1 fingerprint in Firebase project settings for `com.rojgarsatthii.app`. For a local Android build, find it with `.\gradlew signingReport` from the generated `android/` directory; for an EAS build, use the SHA-1 for that EAS build profile's signing credentials.
+3. Download a fresh `google-services.json` after registering the fingerprint and replace the local root copy. Confirm it contains both an Android OAuth client and a Web OAuth client. The app reads those client IDs from the local file; if no Web client is present, set `EXPO_PUBLIC_FIREBASE_GOOGLE_WEB_CLIENT_ID` to the Firebase Web client ID.
+4. Build and install the native development app from the repository root. Do not start it through Expo Go:
+
+   ```powershell
+   npx expo run:android
+   ```
+
+   For EAS, create and install a development build using the existing development profile. Rebuild whenever the Google Sign-In native plugin or Firebase Android configuration changes. Email/password sign-in remains available in Expo Go.
 
 ## Configure Google Maps and build
 

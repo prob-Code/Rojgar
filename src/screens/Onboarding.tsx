@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { RootStackParamList } from '../../App';
 import { BodyText, Card, Heading, Input, LanguagePicker, Page, PrimaryButton, SecondaryButton } from '../components/ui';
 import { ApiError, loginAccount, registerAccount } from '../services/api';
+import { ensureFirebaseEmailSession, FirebaseEmailPasswordMismatchError, FirebaseEmailRateLimitError } from '../services/firebaseAuth';
 import { useAppState } from '../state/AppContext';
 import { colors, spacing } from '../theme';
 
@@ -124,11 +125,25 @@ export function LoginScreen({ navigation }: LoginProps) {
             email: email.trim(),
             password,
           });
-
+      try {
+        await ensureFirebaseEmailSession(email, password);
+      } catch (firebaseError) {
+        if (firebaseError instanceof FirebaseEmailRateLimitError) {
+          Alert.alert(t('auth.signInTitle'), firebaseError.message);
+          return;
+        } else if (firebaseError instanceof FirebaseEmailPasswordMismatchError) {
+          setError(firebaseError.message);
+          return;
+        } else {
+          throw firebaseError;
+        }
+      }
       await completeAuthSession(result.user, result.token, activeRole);
     } catch (authError) {
       console.warn('Authentication error:', authError);
       if (authError instanceof ApiError) {
+        setError(authError.message);
+      } else if (authError instanceof Error) {
         setError(authError.message);
       } else {
         setError(t('auth.networkError'));
@@ -149,14 +164,14 @@ export function LoginScreen({ navigation }: LoginProps) {
           <Input
             label="Full name"
             value={fullName}
-            onChangeText={(text) => { setFullName(text); setError(''); }}
+            onChangeText={(text: string) => { setFullName(text); setError(''); }}
             autoCapitalize="words"
             placeholder="Your full name"
           />
           <Input
             label="Phone (optional)"
             value={phone}
-            onChangeText={(text) => { setPhone(text); setError(''); }}
+            onChangeText={(text: string) => { setPhone(text); setError(''); }}
             keyboardType="phone-pad"
             placeholder="+91 98XXXXXXXX"
           />
@@ -165,7 +180,7 @@ export function LoginScreen({ navigation }: LoginProps) {
       <Input
         label={t('auth.email')}
         value={email}
-        onChangeText={(text) => { setEmail(text); setError(''); }}
+        onChangeText={(text: string) => { setEmail(text); setError(''); }}
         keyboardType="email-address"
         autoCapitalize="none"
         autoComplete="email"
@@ -175,7 +190,7 @@ export function LoginScreen({ navigation }: LoginProps) {
       <Input
         label={t('auth.password')}
         value={password}
-        onChangeText={(text) => { setPassword(text); setError(''); }}
+        onChangeText={(text: string) => { setPassword(text); setError(''); }}
         secureTextEntry
         autoCapitalize="none"
         autoComplete={creatingAccount ? 'new-password' : 'current-password'}
@@ -225,6 +240,13 @@ const styles = StyleSheet.create({
   radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   radioSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
   authMark: { width: 48, height: 48, borderRadius: 15, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', marginTop: 16 },
+  googleButton: { minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: '#fff', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginTop: 8 },
+  googleButtonDisabled: { opacity: 0.6 },
+  googleMark: { color: '#4285F4', fontSize: 18, fontWeight: '800' },
+  googleButtonText: { color: colors.ink, fontSize: 14, fontWeight: '700' },
+  authDivider: { flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 2 },
+  dividerLine: { flex: 1, height: 1, backgroundColor: colors.border },
+  dividerText: { color: colors.secondary, fontSize: 12 },
   terms: { textAlign: 'center', fontSize: 11, marginTop: 10 },
   authToggle: { alignSelf: 'center', paddingVertical: 6 },
   errorText: { color: colors.error, fontSize: 12 },

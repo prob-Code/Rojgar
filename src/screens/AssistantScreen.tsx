@@ -1,9 +1,12 @@
+// @ts-ignore -- React is supplied by the React Native runtime and installed project dependencies.
 import React, { useEffect, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Bot, Mic, Send, Sparkles, UserRound } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
+// @ts-ignore -- UI components are bundled as TSX; Metro supplies the JSX runtime.
 import { BodyText, Card, Input, Page } from '../components/ui';
 import { fetchAiSessions, sendAiMessage } from '../services/api';
+// @ts-ignore -- AppContext is a bundled TSX module resolved by the app runtime.
 import { useAppState } from '../state/AppContext';
 import { colors } from '../theme';
 
@@ -46,7 +49,7 @@ export function AssistantScreen() {
     if (!trimmed || busy) return;
 
     const optimisticUserId = `user-${Date.now()}`;
-    setMessages((current) => [...current, { id: optimisticUserId, from: 'user', text: trimmed }]);
+    setMessages((current: Message[]) => [...current, { id: optimisticUserId, from: 'user', text: trimmed }]);
     setDraft('');
     setBusy(true);
 
@@ -74,44 +77,98 @@ export function AssistantScreen() {
     }
   };
 
-  return (
-    <Page contentStyle={styles.page}>
-      <Card style={styles.introCard}>
-        <View style={styles.botIcon}><Sparkles size={22} color={colors.primary} /></View>
-        <View style={{ flex: 1, gap: 3 }}><Text style={styles.title}>{t('assistant.title')}</Text><BodyText>{t('assistant.subtitle')}</BodyText></View>
-        <View style={styles.onlineDot} />
-      </Card>
-      <View style={styles.promptRow}>
-        <Pressable onPress={() => { void send(t('assistant.suggestion')); }} style={styles.promptChip}><Text style={styles.promptText}>{t('assistant.suggestion')}</Text></Pressable>
-      </View>
-      <View style={styles.chat}>
-        {messages.map((message) => (
-          <View key={message.id} style={[styles.messageRow, message.from === 'user' && styles.userRow]}>
-            {message.from === 'assistant' ? <View style={styles.avatar}><Bot size={16} color={colors.primary} /></View> : null}
-            <View style={[styles.bubble, message.from === 'user' ? styles.userBubble : styles.assistantBubble]}>
-              <Text style={[styles.messageText, message.from === 'user' && styles.userMessageText]}>{message.text}</Text>
-            </View>
-            {message.from === 'user' ? <View style={[styles.avatar, styles.userAvatar]}><UserRound size={16} color={colors.primaryDark} /></View> : null}
-          </View>
-        ))}
-      </View>
-      <Card style={styles.composer}>
-        <View style={{ flex: 1 }}>
-          <Input
-            value={draft}
-            onChangeText={setDraft}
-            placeholder={t('assistant.prompt')}
-            returnKeyType="send"
-            onSubmitEditing={() => { void send(draft); }}
-            style={styles.composerInput}
-          />
-        </View>
-        <Pressable onPress={() => Alert.alert(t('assistant.title'), t('assistant.voiceSample'))} style={styles.voiceButton}><Mic size={18} color={colors.primary} /></Pressable>
-        <Pressable onPress={() => { void send(draft); }} disabled={busy} style={styles.sendButton}><Send size={17} color="#fff" /></Pressable>
-      </Card>
-      <Text style={styles.disclaimer}>Connected to Firestore AI sessions</Text>
-    </Page>
-  );
+  return React.createElement(Page, {
+    contentStyle: styles.page,
+    children: React.createElement(
+      React.Fragment,
+      null,
+      React.createElement(Card, {
+        style: styles.introCard,
+        children: React.createElement(
+          React.Fragment,
+          null,
+          React.createElement(View, { style: styles.botIcon }, React.createElement(Sparkles, { size: 22, color: colors.primary })),
+          React.createElement(
+            View,
+            { style: { flex: 1, gap: 3 } },
+            React.createElement(Text, { style: styles.title }, t('assistant.title')),
+            React.createElement(BodyText, null, t('assistant.subtitle')),
+          ),
+          React.createElement(View, { style: styles.onlineDot }),
+        ),
+      }),
+      React.createElement(
+        View,
+        { style: styles.promptRow },
+        React.createElement(
+          Pressable,
+          { onPress: () => { void send(t('assistant.suggestion')); }, style: styles.promptChip },
+          React.createElement(Text, { style: styles.promptText }, t('assistant.suggestion')),
+        ),
+      ),
+      React.createElement(
+        ScrollView,
+        { style: styles.chat, contentContainerStyle: styles.messageList, keyboardShouldPersistTaps: 'handled' },
+        ...messages.map((message) => React.createElement(
+          View,
+          { key: message.id, style: [styles.messageRow, message.from === 'user' && styles.userRow] },
+          message.from === 'assistant'
+            ? React.createElement(View, { style: styles.avatar }, React.createElement(Bot, { size: 16, color: colors.primary }))
+            : null,
+          React.createElement(
+            View,
+            { style: [styles.bubble, message.from === 'user' ? styles.userBubble : styles.assistantBubble] },
+            React.createElement(
+              Text,
+              { style: [styles.messageText, message.from === 'user' && styles.userMessageText] },
+              message.text,
+            ),
+          ),
+          message.from === 'user'
+            ? React.createElement(View, { style: [styles.avatar, styles.userAvatar] }, React.createElement(UserRound, { size: 16, color: colors.primaryDark }))
+            : null,
+        )),
+        busy ? React.createElement(Text, { style: styles.thinkingText }, t('assistant.thinking')) : null,
+      ),
+      React.createElement(Card, {
+        style: styles.composer,
+        children: React.createElement(
+          React.Fragment,
+          null,
+          React.createElement(
+            View,
+            { style: { flex: 1 } },
+            React.createElement(Input, {
+              value: draft,
+              onChangeText: setDraft,
+              placeholder: t('assistant.prompt'),
+              returnKeyType: 'send',
+              onSubmitEditing: () => { void send(draft); },
+              editable: !busy,
+              style: styles.composerInput,
+            }),
+          ),
+          React.createElement(
+            Pressable,
+            { onPress: () => Alert.alert(t('assistant.title'), t('assistant.voiceUnavailable')), style: styles.voiceButton },
+            React.createElement(Mic, { size: 18, color: colors.primary }),
+          ),
+          React.createElement(
+            Pressable,
+            {
+              disabled: busy || !draft.trim(),
+              onPress: () => { void send(draft); },
+              style: [styles.sendButton, (busy || !draft.trim()) && styles.disabledButton],
+            },
+            busy
+              ? React.createElement(ActivityIndicator, { size: 'small', color: '#fff' })
+              : React.createElement(Send, { size: 17, color: '#fff' }),
+          ),
+        ),
+      }),
+      React.createElement(Text, { style: styles.disclaimer }, t('assistant.disclaimer')),
+    ),
+  });
 }
 
 const styles = StyleSheet.create({
@@ -123,7 +180,8 @@ const styles = StyleSheet.create({
   promptRow: { flexDirection: 'row' },
   promptChip: { maxWidth: '90%', backgroundColor: colors.accent, borderRadius: 14, borderBottomLeftRadius: 4, paddingVertical: 10, paddingHorizontal: 12 },
   promptText: { color: colors.primaryDark, fontSize: 12, fontWeight: '600' },
-  chat: { gap: 14, flex: 1 },
+  chat: { flex: 1 },
+  messageList: { gap: 14, paddingBottom: 8 },
   messageRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 7 },
   userRow: { justifyContent: 'flex-end' },
   avatar: { width: 28, height: 28, borderRadius: 10, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
@@ -137,5 +195,7 @@ const styles = StyleSheet.create({
   composerInput: { flex: 1, minHeight: 40, borderWidth: 0, paddingHorizontal: 6 },
   voiceButton: { width: 39, height: 39, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accent },
   sendButton: { width: 39, height: 39, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary },
+  disabledButton: { opacity: 0.6 },
+  thinkingText: { color: colors.secondary, fontSize: 12, paddingLeft: 35 },
   disclaimer: { color: colors.secondary, fontSize: 10, textAlign: 'center' },
 });

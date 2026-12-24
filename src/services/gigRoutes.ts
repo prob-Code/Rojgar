@@ -1,4 +1,4 @@
-import { LocationPoint } from '../data/gigs';
+import { LocationPoint } from '../locales/data/gigs';
 import { fetchLocalGigRoute } from './api';
 
 export type GigRoute = {

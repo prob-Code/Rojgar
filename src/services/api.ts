@@ -1,8 +1,45 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
-import { ApiJob, ApiWorkRequest, LocationPoint } from '../data/gigs';
+
+export type LocationPoint = {
+  latitude: number;
+  longitude: number;
+};
+
+export type ApiJob = {
+  _id: string;
+  [key: string]: unknown;
+};
+
+// Import the more specific ApiWorkRequest type from the locales data
+// This ensures consistency between API responses and frontend models
+import type { ApiWorkRequest as LocalApiWorkRequest } from '../locales/data/gigs';
+
+export type ApiWorkRequest = {
+  _id: string;
+  employerId: string;
+  employerUserId?: string | null;
+  serviceCategoryId: string;
+  categorySlug?: string;
+  categoryName?: string;
+  customerName?: string;
+  assignedWorkerProfileId?: string | null;
+  workerUserId?: string | null;
+  workerName?: string | null;
+  arrivedAt?: string | null;
+  title: string;
+  description?: string | null;
+  budget?: { min?: number; max?: number; currency?: string; period?: string } | null;
+  workLocation?: {
+    address?: string;
+    city?: string;
+    state?: string;
+    country?: string;
+    postalCode?: string;
+  } | null;
+};
 
 const TOKEN_STORAGE_KEY = 'rojgar_saathi_auth_token_v1';
 
@@ -77,7 +114,7 @@ async function apiRequest<T>(
 
   const payload = await response.json().catch(() => null);
   if (!response.ok || !payload?.success) {
-    const message = payload?.error || `Request failed (${response.status})`;
+    const message = payload?.error || `${options.method ?? 'GET'} ${path} failed (${response.status})`;
     throw new ApiError(response.status, message);
   }
   return payload.data as T;

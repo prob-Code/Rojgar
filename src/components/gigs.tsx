@@ -3,7 +3,7 @@ import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, UIManager, Vi
 import { Clock3, House, MapPin, Sparkles, UserRound } from 'lucide-react-native';
 import type { Region } from 'react-native-maps';
 import { useTranslation } from 'react-i18next';
-import { Gig, LocationPoint } from '../data/gigs';
+import { Gig, LocationPoint } from '../locales/data/gigs';
 import { GigRoute } from '../services/gigRoutes';
 import { distanceInKm } from '../services/recommendations';
 import { colors } from '../theme';

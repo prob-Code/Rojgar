@@ -8,11 +8,12 @@ import {
   LocationPoint,
   mapApiJobToListing,
   mapWorkRequestToGig,
-} from '../data/gigs';
+} from '../locales/data/gigs';
 import {
   addSavedBookmark,
   acceptLocalGig,
   ApiApplication,
+  ApiError,
   ApiEmployerProfile,
   ApiNotification,
   ApiUser,
@@ -51,6 +52,12 @@ import {
   updateWorkerProfile,
   withdrawJobApplication as apiWithdrawJobApplication,
 } from '../services/api';
+import {
+  acceptGigPaymentRecord,
+  createPaymentGigRecord,
+  completeGigPaymentRecord,
+} from '../services/gigPayments';
+import { signOutUser } from '../services/firebaseAuth';
 
 export type UserRole = 'worker' | 'employer';
 export type Language = 'en' | 'hi' | 'mr';
@@ -103,7 +110,7 @@ type AppState = {
     category: GigCategory;
     latitude: number;
     longitude: number;
-  }) => Promise<void>;
+  }) => Promise<string>;
   publishJobListing: (job: {
     title: string;
     description: string;
@@ -199,8 +206,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setJobCategories(jobCatsRes);
       setLocationsCatalog(locsRes);
       setSkillsCatalog(skillsRes);
-      const openMapped = openRes.map(mapWorkRequestToGig);
-      const activeJobsMapped = activeJobsRes.map(mapApiJobToListing);
+      const allOpenMapped = openRes.map((doc) => mapWorkRequestToGig(doc as import('../locales/data/gigs').ApiWorkRequest));
+      const openMapped = activeRole === 'worker' && activeUser
+        ? allOpenMapped.filter((gig) => gig.employerUserId !== activeUser._id)
+        : allOpenMapped;
+      const activeJobsMapped = activeJobsRes.map((doc) => mapApiJobToListing(doc as import('../locales/data/gigs').ApiJob));
 
       if (!activeUser || !activeRole) {
         gigsRef.current = openMapped;
@@ -229,7 +239,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ]);
         setWorkerProfile(wProf);
         setWorkHistory(wHistory);
-        mineGigsMapped = wGigs.map(mapWorkRequestToGig);
+        mineGigsMapped = wGigs.map((doc) => mapWorkRequestToGig(doc as import('../locales/data/gigs').ApiWorkRequest));
 
         if (wProf?.skills?.length && skillsRes.length) {
           const matchedSkill = skillsRes.find((s) => wProf.skills.includes(s._id));
@@ -244,8 +254,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           fetchMyEmployerJobs().catch(() => []),
         ]);
         setEmployerProfile(eProf);
-        mineGigsMapped = eGigs.map(mapWorkRequestToGig);
-        mineJobsMapped = eJobs.map(mapApiJobToListing);
+        mineGigsMapped = eGigs.map((doc) => mapWorkRequestToGig(doc as import('../locales/data/gigs').ApiWorkRequest));
+        mineJobsMapped = eJobs.map((doc) => mapApiJobToListing(doc as import('../locales/data/gigs').ApiJob));
       }
 
       const mergedGigs = mergeById(openMapped, mineGigsMapped);
@@ -424,8 +434,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     },
     acceptGig: async (gigId) => {
       if (!currentUser) return false;
-      const res = await acceptLocalGig(gigId);
-      const updatedGig = mapWorkRequestToGig(res.workRequest);
+      let res: Awaited<ReturnType<typeof acceptLocalGig>>;
+      try {
+        res = await acceptLocalGig(gigId);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 409) {
+          await syncFromApi(currentUser, role);
+          return false;
+        }
+        throw error;
+      }
+      const updatedGig = mapWorkRequestToGig(res.workRequest as import('../locales/data/gigs').ApiWorkRequest);
+      await acceptGigPaymentRecord(gigId, currentUser.fullName);
       const next = gigsRef.current.map((item) => (item.id === gigId ? updatedGig : item));
       gigsRef.current = next;
       setGigs(next);
@@ -436,7 +456,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     completeGig: async (gigId) => {
       if (!currentUser) throw new Error('Sign in before completing this task.');
       const res = await completeLocalGig(gigId);
-      const updatedGig = mapWorkRequestToGig(res.workRequest);
+      const updatedGig = mapWorkRequestToGig(res.workRequest as import('../locales/data/gigs').ApiWorkRequest);
+      await completeGigPaymentRecord(gigId);
       const next = gigsRef.current.map((item) => (item.id === gigId ? updatedGig : item));
       gigsRef.current = next;
       setGigs(next);
@@ -445,14 +466,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     },
     publishGig: async (gigInput) => {
       if (!currentUser) throw new Error('Sign in before posting a task.');
-      const matchedCat =
-        serviceCategories.find((c) => matchCategorySlug(c.name) === gigInput.category)
-        || serviceCategories[0];
-      if (!matchedCat) {
-        throw new Error('Service categories are not loaded yet.');
-      }
+      const matchedCat = serviceCategories.find((c) => matchCategorySlug(c.name) === gigInput.category);
+      const serviceCategoryId = matchedCat?._id ?? `service-${gigInput.category}`;
       const created = await publishLocalGig({
-        serviceCategoryId: matchedCat._id,
+        serviceCategoryId,
         title: gigInput.title,
         description: gigInput.description,
         payout: gigInput.payout,
@@ -460,10 +477,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         latitude: gigInput.latitude,
         longitude: gigInput.longitude,
       });
-      const mapped = mapWorkRequestToGig(created);
+      await createPaymentGigRecord({
+        id: created._id,
+        title: gigInput.title,
+        description: gigInput.description,
+        payout: gigInput.payout,
+        area: gigInput.area,
+        category: gigInput.category,
+        latitude: gigInput.latitude,
+        longitude: gigInput.longitude,
+      });
+      const mapped = mapWorkRequestToGig(created as import('../locales/data/gigs').ApiWorkRequest);
       const next = mergeById([mapped], gigsRef.current);
       gigsRef.current = next;
       setGigs(next);
+      return created._id;
     },
     publishJobListing: async (jobInput) => {
       if (!currentUser) throw new Error('Sign in before posting a job.');
@@ -479,7 +507,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         jobType: jobInput.jobType ?? 'full-time',
         status: desiredStatus,
       });
-      const mapped = mapApiJobToListing(created);
+      const mapped = mapApiJobToListing(created as import('../locales/data/gigs').ApiJob);
       const next = mergeById([mapped], jobsRef.current);
       jobsRef.current = next;
       setJobs(next);
@@ -514,6 +542,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     },
     logout: async () => {
       await setStoredToken(null);
+      await signOutUser();
       setCurrentUser(null);
       setWorkerProfile(null);
       setEmployerProfile(null);

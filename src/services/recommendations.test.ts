@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Gig } from '../data/gigs';
+import type { Gig } from '../locales/data/gigs';
 import { recommendGigs } from './recommendations';
 
 const makeGig = (overrides: Partial<Gig> = {}): Gig => ({

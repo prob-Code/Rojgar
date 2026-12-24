@@ -6,7 +6,7 @@ import { NativeStackScreenProps, NativeStackNavigationProp } from '@react-naviga
 import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import * as Location from 'expo-location';
-import { Gig, JobListing } from '../data/gigs';
+import { Gig, JobListing } from '../locales/data/gigs';
 import { GigCard, LiveGigMap } from '../components/gigs';
 import { Badge, BodyText, Card, EmptyState, Heading, Page, PrimaryButton, SectionTitle } from '../components/ui';
 import { RootStackParamList } from '../../App';
@@ -85,7 +85,7 @@ function JobCard({
 }) {
   return (
     <Pressable onPress={onOpen}>
-      <Card style={styles.jobCard}>
+      <View style={styles.jobCard}>
         <View style={styles.jobHeader}>
           <View style={{ flex: 1, gap: 3 }}>
             <Text style={styles.activeGigTitle}>{job.title}</Text>
@@ -111,7 +111,7 @@ function JobCard({
             <PrimaryButton compact title="Apply" onPress={onApply} />
           )}
         </View>
-      </Card>
+      </View>
     </Pressable>
   );
 }

@@ -7,6 +7,7 @@
   },
   "scripts": {
     "build": "tsc",
+    "test": "npm run build && node --test test/razorpaySecurity.node.js",
     "deploy": "firebase deploy --only functions"
   },
   "dependencies": {

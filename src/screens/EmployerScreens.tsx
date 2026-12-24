@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import Constants from 'expo-constants';
+import { Platform } from 'react-native';
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { ClipboardList, House, MapPin, RefreshCw, UserRound } from 'lucide-react-native';
@@ -10,7 +12,8 @@ import { Badge, BodyText, Card, EmptyState, Heading, Input, Page, PrimaryButton 
 import { GigCard, LiveGigMap } from '../components/gigs';
 import { useAppState } from '../state/AppContext';
 import { colors } from '../theme';
-import { coordinatesForArea, Gig } from '../data/gigs';
+import { coordinatesForArea, Gig } from '../locales/data/gigs';
+import { createGigPaymentOrder, fetchGigPaymentStatus, verifyGigPayment, type GigPaymentStatus } from '../services/gigPayments';
 
 type CustomerTabsParamList = {
   Home: undefined;
@@ -114,19 +117,79 @@ function CustomerHomeScreen() {
 
 function CustomerRequestsScreen() {
   const { t } = useTranslation();
-  const { gigs, jobs, authUid, employerProfile, completeGig } = useAppState();
+  const { gigs, jobs, authUid, currentUser, employerProfile } = useAppState();
   const rootNavigation = useNavigation<RootNavigation>();
-  const ownGigs = gigs.filter((gig) => isOwnEmployerGig(gig, authUid, employerProfile?._id));
+  const ownGigs = useMemo(
+    () => gigs.filter((gig) => isOwnEmployerGig(gig, authUid, employerProfile?._id)),
+    [gigs, authUid, employerProfile?._id],
+  );
   const ownJobs = jobs.filter((job) => (authUid && job.employerUserId === authUid) || (employerProfile?._id && job.employerId === employerProfile._id));
-  const markComplete = async (gigId: string) => {
+  const [paymentStatuses, setPaymentStatuses] = useState<Record<string, GigPaymentStatus>>({});
+  const [payingGigId, setPayingGigId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const completed = ownGigs.filter((gig) => gig.status === 'completed');
+    void Promise.all(completed.map(async (gig) => {
+      try {
+        return [gig.id, await fetchGigPaymentStatus(gig.id)] as const;
+      } catch (error) {
+        console.warn('Unable to load gig payment status', gig.id, error);
+        return [gig.id, null] as const;
+      }
+    })).then((results) => {
+      if (active) {
+        setPaymentStatuses(Object.fromEntries(results.filter((entry) => entry[1] !== null)) as Record<string, GigPaymentStatus>);
+      }
+    });
+    return () => { active = false; };
+  }, [ownGigs]);
+
+  const payForGig = async (gig: Gig) => {
+    if (payingGigId) return;
+    if (Platform.OS === 'web' || Constants.appOwnership === 'expo') {
+      Alert.alert(t('customer.paymentFailed'), t('customer.paymentMobileOnly'));
+      return;
+    }
+    setPayingGigId(gig.id);
     try {
-      await completeGig(gigId);
-      Alert.alert(t('gig.completed'), 'Task marked complete in Firestore.');
+      const order = await createGigPaymentOrder(gig.id);
+      const checkout = require('react-native-razorpay').default as {
+        open: (options: Record<string, unknown>) => Promise<{
+          razorpay_order_id: string;
+          razorpay_payment_id: string;
+          razorpay_signature: string;
+        }>;
+      };
+      const result = await checkout.open({
+        key: order.keyId,
+        order_id: order.orderId,
+        amount: String(order.amount),
+        currency: order.currency,
+        name: t('customer.appTitle'),
+        description: gig.title,
+        prefill: {
+          name: currentUser?.fullName ?? '',
+          email: currentUser?.email ?? '',
+          contact: currentUser?.phone ?? '',
+        },
+        theme: { color: '#159B75' },
+      });
+      const verification = await verifyGigPayment({ gigId: gig.id, ...result });
+      if (!verification.paid) throw new Error(t('customer.paymentFailed'));
+      setPaymentStatuses((current) => ({ ...current, [gig.id]: 'paid' }));
+      Alert.alert(t('customer.paymentSucceeded'));
     } catch (error) {
-      console.error('Unable to complete gig', error);
-      Alert.alert(t('common.error'), error instanceof Error ? error.message : undefined);
+      const paymentError = error as { code?: unknown; description?: unknown; message?: unknown };
+      const details = String(paymentError.description ?? paymentError.message ?? '');
+      const cancelled = String(paymentError.code) === '0' || /cancel/i.test(details);
+      console.error('Unable to complete gig payment', error);
+      Alert.alert(t(cancelled ? 'customer.paymentCancelled' : 'customer.paymentFailed'), cancelled ? undefined : details || undefined);
+    } finally {
+      setPayingGigId(null);
     }
   };
+
   return (
     <Page>
       <Heading>{t('customer.requestsTitle')}</Heading>
@@ -139,9 +202,18 @@ function CustomerRequestsScreen() {
               <>
                 <Badge label={t('customer.workerAccepted')} />
                 <PrimaryButton compact title={t('gig.trackWorker')} onPress={() => rootNavigation.navigate('GigMap', { gigId: gig.id })} />
-                <Pressable onPress={() => { void markComplete(gig.id); }}><Text style={styles.completeText}>{t('gig.markComplete')}</Text></Pressable>
               </>
-            ) : <Badge label={t('gig.completed')} tone="neutral" />}
+            ) : paymentStatuses[gig.id] === 'paid' ? (
+              <Badge label={t('customer.paymentPaid')} />
+            ) : (
+              <PrimaryButton
+                compact
+                title={payingGigId === gig.id ? t('customer.paymentProgress') : t('customer.payNow', { payout: gig.payout })}
+                onPress={() => { void payForGig(gig); }}
+                busy={payingGigId === gig.id}
+                disabled={payingGigId !== null}
+              />
+            )}
           </View>
         </View>
       )) : <EmptyState title={t('customer.noRequests')} detail={t('customer.postFirstTask')} />}
@@ -161,7 +233,6 @@ function CustomerRequestsScreen() {
     </Page>
   );
 }
-
 function CustomerMapTab() {
   const { t } = useTranslation();
   const { gigs, authUid, employerProfile, workerLocation, locationSharingLive } = useAppState();
@@ -248,7 +319,7 @@ export function PostGigScreen({ navigation }: PostGigProps) {
   const [error, setError] = useState('');
   const [publishing, setPublishing] = useState(false);
 
-  const publish = async () => {
+  const handlePublish = async () => {
     const fixedPayout = Number(payout);
     if (!title.trim() || !description.trim() || !area.trim() || !Number.isSafeInteger(fixedPayout) || fixedPayout < 1) {
       setError(t('customer.taskValidation'));
@@ -268,7 +339,9 @@ export function PostGigScreen({ navigation }: PostGigProps) {
           latitude: point.latitude,
           longitude: point.longitude,
         });
-        Alert.alert(t('customer.requestPosted'), t('customer.fixedPayoutNotice', { payout: fixedPayout }), [{ text: t('common.continue'), onPress: () => navigation.goBack() }]);
+        Alert.alert(t('customer.requestPosted'), t('customer.fixedPayoutNotice', { payout: fixedPayout }), [
+          { text: t('common.continue'), onPress: () => navigation.goBack() },
+        ]);
       } else {
         const created = await publishJobListing({
           title: title.trim(),
@@ -278,10 +351,10 @@ export function PostGigScreen({ navigation }: PostGigProps) {
           workMode: 'onsite',
           jobType: 'full-time',
         });
-        const msg = created.status === 'active'
+        const message = created.status === 'active'
           ? 'Your job opening is live in Available jobs.'
-          : 'Saved as draft in Firestore (active job publishing requires verified employer status).';
-        Alert.alert('Job saved', msg, [{ text: t('common.continue'), onPress: () => navigation.goBack() }]);
+          : 'Saved as draft (active job publishing requires verified employer status).';
+        Alert.alert('Job saved', message, [{ text: t('common.continue'), onPress: () => navigation.goBack() }]);
       }
     } catch (publishError) {
       console.error('Unable to publish', publishError);
@@ -290,7 +363,6 @@ export function PostGigScreen({ navigation }: PostGigProps) {
       setPublishing(false);
     }
   };
-
   return (
     <Page>
       <Text style={styles.postEyebrow}>{t('customer.postEyebrow')}</Text>
@@ -306,16 +378,6 @@ export function PostGigScreen({ navigation }: PostGigProps) {
       <BodyText>{t('customer.postDescription')}</BodyText>
       <Input label={t('customer.taskTitle')} placeholder={postMode === 'gig' ? t('customer.taskExample') : 'e.g. Site Electrician'} value={title} onChangeText={setTitle} />
       <Input label={t('customer.taskDetails')} placeholder={t('customer.taskDetailsHint')} value={description} onChangeText={setDescription} multiline textAlignVertical="top" style={{ minHeight: 100, paddingTop: 12 }} />
-      {postMode === 'gig' ? (
-        <>
-          <Text style={styles.sectionTitle}>{t('customer.chooseTrade')}</Text>
-          <View style={styles.categoryGrid}>{categoryOptions.map((item) => (
-            <Pressable key={item} onPress={() => setCategory(item)} style={[styles.categoryChip, category === item && styles.categoryChipActive]}>
-              <Text style={[styles.categoryText, category === item && styles.categoryTextActive]}>{t(`gig.category.${item}`)}</Text>
-            </Pressable>
-          ))}</View>
-        </>
-      ) : null}
       <Card style={styles.fixedPriceCard}>
         <Text style={styles.priceLabel}>{postMode === 'gig' ? t('customer.fixedPayout') : 'Monthly salary (₹)'}</Text>
         <View style={styles.priceInputRow}><Text style={styles.rupee}>₹</Text><TextInput value={payout} onChangeText={(value) => setPayout(value.replace(/\D/g, '').slice(0, 7))} keyboardType="number-pad" placeholder={postMode === 'gig' ? '500' : '20000'} placeholderTextColor={colors.secondary} style={styles.priceInput} /></View>
@@ -324,7 +386,7 @@ export function PostGigScreen({ navigation }: PostGigProps) {
       <Input label={t('customer.area')} placeholder={t('customer.areaHint')} value={area} onChangeText={setArea} />
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
       <Card style={styles.trustCard}><Text style={styles.trustTitle}>{t('customer.noHiddenFees')}</Text><Text style={styles.meta}>{t('customer.paymentTerms')}</Text></Card>
-      <PrimaryButton title={publishing ? t('common.loading') : t('customer.publishTask')} onPress={() => { void publish(); }} disabled={publishing} />
+      <PrimaryButton title={publishing ? t('common.loading') : t('customer.publishTask')} onPress={handlePublish} disabled={publishing} />
     </Page>
   );
 }
