@@ -377,8 +377,20 @@ export async function acceptLocalGig(gigId: string) {
   });
 }
 
+export async function startLocalGig(gigId: string) {
+  return apiRequest<{ workRequest: ApiWorkRequest }>(`/local-work/requests/${encodeURIComponent(gigId)}/start`, {
+    method: 'POST',
+  });
+}
+
 export async function completeLocalGig(gigId: string) {
   return apiRequest<{ workRequest: ApiWorkRequest }>(`/local-work/requests/${encodeURIComponent(gigId)}/complete`, {
+    method: 'POST',
+  });
+}
+
+export async function confirmLocalGigCompletion(gigId: string) {
+  return apiRequest<{ workRequest: ApiWorkRequest }>(`/local-work/requests/${encodeURIComponent(gigId)}/confirm-completion`, {
     method: 'POST',
   });
 }

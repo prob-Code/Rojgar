@@ -1,5 +1,6 @@
 import { LocationPoint } from '../locales/data/gigs';
-import { fetchLocalGigRoute } from './api';
+import { getFunctions, httpsCallable } from 'firebase/functions';
+import { getFirebaseApp } from './firebaseAuth';
 
 export type GigRoute = {
   coordinates: LocationPoint[];
@@ -54,7 +55,14 @@ export async function getGigRoute(
 ): Promise<GigRoute | null> {
   if (!origin) return null;
   try {
-    const res = await fetchLocalGigRoute(gigId, origin);
+    const app = getFirebaseApp();
+    if (!app) throw new Error('Firebase is not configured.');
+    const getRoute = httpsCallable<{
+      gigId: string;
+      origin: LocationPoint;
+    }, { encodedPolyline: string; distanceMeters: number; durationSeconds: number }>(getFunctions(app, 'asia-south1'), 'getGigRoute');
+    const response = await getRoute({ gigId, origin });
+    const res = response.data;
     const coordinates = res.encodedPolyline ? decodePolyline(res.encodedPolyline) : [];
     return {
       coordinates,

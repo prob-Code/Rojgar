@@ -1,8 +1,10 @@
-export type GigStatus = 'open' | 'accepted' | 'completed';
+export type GigStatus = 'open' | 'accepted' | 'in_progress' | 'completion_pending' | 'completed';
 
 export type LocationPoint = {
   latitude: number;
   longitude: number;
+  accuracy?: number | null;
+  updatedAt?: number;
 };
 
 export type GigCategory =
@@ -32,6 +34,11 @@ export type Gig = {
   employerUserId?: string;
   workerUserId?: string;
   workerId?: string;
+  customerUid?: string;
+  paymentStatus?: 'pending' | 'paid';
+  paymentReference?: string;
+  payoutStatus?: 'pending' | 'payout_ready' | 'processing' | 'paid';
+  completionConfirmedAt?: number;
   arrivedAt?: string | null;
   createdAt: string;
 };
@@ -56,7 +63,7 @@ export type ApiWorkRequest = {
     latitude?: number;
     longitude?: number;
   } | null;
-  status: 'open' | 'assigned' | 'completed' | 'cancelled';
+  status: 'open' | 'assigned' | 'in_progress' | 'completion_pending' | 'completed' | 'disputed' | 'cancelled';
   createdAt: string;
 };
 
@@ -118,6 +125,10 @@ export function mapWorkRequestToGig(doc: ApiWorkRequest): Gig {
   const uiStatus: GigStatus =
     doc.status === 'assigned'
       ? 'accepted'
+      : doc.status === 'in_progress'
+        ? 'in_progress'
+      : doc.status === 'completion_pending'
+        ? 'completion_pending'
       : doc.status === 'completed'
         ? 'completed'
         : 'open';

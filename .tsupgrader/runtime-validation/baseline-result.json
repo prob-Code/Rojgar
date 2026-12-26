@@ -1,0 +1,217 @@
+{
+  "planHash": "259bc891aa06b2f818c13806bc6863b6bb1388487e6f03b1e8890e2ab01f625f",
+  "phase": "baseline",
+  "recordedAtUtc": "2026-12-13T17:03:21.5424217Z",
+  "retryCount": 0,
+  "resetBaseline": false,
+  "complete": true,
+  "result": {
+    "setupSucceeded": true,
+    "setupDurationMs": 191521,
+    "setupFailureOutput": null,
+    "assertions": [
+      {
+        "name": "typescript-typecheck",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": false,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 2,
+        "outputSample": "src/state/AppContext.tsx(202,38): error TS2345: Argument of type \u0027(doc: ApiWorkRequest) =\u003E Gig\u0027 is not assignable to parameter of type \u0027((value: never, index: number, array: never[]) =\u003E Gig) \u0026 ((value: ApiWorkRequest, index: number, array: ApiWorkRequest[]) =\u003E Gig)\u0027.\r\n  Type \u0027(doc: ApiWorkRequest) =\u003E Gig\u0027 is not assignable to type \u0027(value: ApiWorkRequest, index: number, array: ApiWorkRequest[]) =\u003E Gig\u0027.\r\n    Types of parameters \u0027doc\u0027 and \u0027value\u0027 are incompatible.\r\n      Type \u0027ApiWorkRequest\u0027 is missing the following properties from type \u0027ApiWorkRequest\u0027: employerId, serviceCategoryId, title, status, createdAt\r\nsrc/state/AppContext.tsx(203,50): error TS2345: Argument of type \u0027(doc: ApiJob) =\u003E JobListing\u0027 is not assignable to parameter of type \u0027((value: never, index: number, array: never[]) =\u003E JobListing) \u0026 ((value: ApiJob, index: number, array: ApiJob[]) =\u003E JobListing)\u0027.\r\n  Type \u0027(doc: ApiJob) =\u003E JobListing\u0027 is not assignable to type \u0027(value: ApiJob, index: number, array: ApiJob[]) =\u003E JobListing\u0027.\r\n    Types of parameters \u0027doc\u0027 and \u0027value\u0027 are incompatible.\r\n      Type \u0027ApiJob\u0027 is missing the following properties from type \u0027ApiJob\u0027: employerId, title, description, status, createdAt\r\nsrc/state/AppContext.tsx(232,36): error TS2345: Argument of type \u0027(doc: ApiWorkRequest) =\u003E Gig\u0027 is not assignable to parameter of type \u0027((value: never, index: number, array: never[]) =\u003E Gig) \u0026 ((value: ApiWorkRequest, index: number, array: ApiWorkRequest[]) =\u003E Gig)\u0027.\r\n  Type \u0027(doc: ApiWorkRequest) =\u003E Gig\u0027 is not assignable to type \u0027(value: ApiWorkRequest, index: number, array: ApiWorkRequest[]) =\u003E Gig\u0027.\r\n    Types of parameters \u0027doc\u0027 and \u0027value\u0027 are incompatible.\r\n      Type \u0027ApiWorkRequest\u0027 is missing the following properties from type \u0027ApiWorkRequest\u0027: employerId, serviceCategoryId, title, status, createdAt\r\nsrc/state/AppContext.tsx(247,36): error TS2345: Argument of type \u0027(doc: ApiWorkRequest) =\u003E Gig\u0027 is not assignable to parameter of type \u0027((value: never, index: number, array: never[]) =\u003E Gig) \u0026 ((value: ApiWorkRequest, index: number, array: ApiWorkRequest[]) =\u003E Gig)\u0027.\r\n  Type \u0027(doc: ApiWorkRequest) =\u003E Gig\u0027 is not assignable to type \u0027(value: ApiWorkRequest, index: number, array: ApiWorkRequest[]) =\u003E Gig\u0027.\r\n    Types of parameters \u0027doc\u0027 and \u0027value\u0027 are incompatible.\r\n      Type \u0027ApiWorkRequest\u0027 is missing the following properties from type \u0027ApiWorkRequest\u0027: employerId, serviceCategoryId, title, status, createdAt\r\nsrc/state/AppContext.tsx(248,36): error TS2345: Argument of type \u0027(doc: ApiJob) =\u003E JobListing\u0027 is not assignable to parameter of type \u0027((value: never, index: number, array: never[]) =\u003E JobListing) \u0026 ((value: ApiJob, index: number, array: ApiJob[]) =\u003E JobListing)\u0027.\r\n  Type \u0027(doc: ApiJob) =\u003E JobListing\u0027 is not assignable to type \u0027(value: ApiJob, index: number, array: ApiJob[]) =\u003E JobListing\u0027.\r\n    Types of parameters \u0027doc\u0027 and \u0027value\u0027 are incompatible.\r\n      Type \u0027ApiJob\u0027 is missing the following properties from type \u0027ApiJob\u0027: employerId, title, description, status, createdAt\r\nsrc/state/AppContext.tsx(428,46): error TS2345: Argument of type \u0027import(\u0022D:/Qythera AI Rojgar/src/services/api\u0022).ApiWorkRequest\u0027 is not assignable to parameter of type \u0027import(\u0022D:/Qythera AI Rojgar/src/locales/data/gigs\u0022).ApiWorkRequest\u0027.\r\n  Type \u0027ApiWorkRequest\u0027 is missing the following properties from type \u0027ApiWorkRequest\u0027: employerId, serviceCategoryId, title, status, createdAt\r\nsrc/state/AppContext.tsx(439,46): error TS2345: Argument of type \u0027import(\u0022D:/Qythera AI Rojgar/src/services/api\u0022).ApiWorkRequest\u0027 is not assignable to parameter of type \u0027import(\u0022D:/Qythera AI Rojgar/src/locales/data/gigs\u0022).ApiWorkRequest\u0027.\r\n  Type \u0027ApiWorkRequest\u0027 is missing the following properties from type \u0027ApiWorkRequest\u0027: employerId, serviceCategoryId, title, status, createdAt\r\nsrc/state/AppContext.tsx(463,42): error TS2345: Argument of type \u0027import(\u0022D:/Qythera AI Rojgar/src/services/api\u0022).ApiWorkRequest\u0027 is not assignable to parameter of type \u0027import(\u0022D:/Qythera AI Rojgar/src/locales/data/gigs\u0022).ApiWorkRequest\u0027.\r\n  Type \u0027ApiWorkRequest\u0027 is missing the following properties fro\n\u2026[truncated]",
+        "durationMs": 4945
+      },
+      {
+        "name": "tests-pass",
+        "kind": "process",
+        "verificationMethod": "test-results",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "npm warn Unknown env config \u0022scripts-prepend-node-path\u0022. This will stop working in the next major version of npm. See \u0060npm help npmrc\u0060 for supported config options.\r\n\r\n\u003E rojgar-satthii@1.0.0 test\r\n\u003E vitest run\r\n\r\n\r\n RUN  v5.1.2 D:/Qythera AI Rojgar\r\n\r\n\r\n Test Files  1 passed (1)\r\n      Tests  2 passed (2)\r\n   Start at  22:32:47\r\n   Duration  266ms (transform 66%, import 21%, worker 7%, tests 5%)\r\n\r\n",
+        "durationMs": 1161,
+        "testResults": {
+          "testFramework": "vitest",
+          "runnerDetectedFrom": "package_json",
+          "testsTotal": 2,
+          "testsPassed": 2,
+          "testsFailed": 0,
+          "testsSkipped": 0,
+          "parseFailed": false
+        }
+      },
+      {
+        "name": "android-bundle-export",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "Starting Metro Bundler\r\n\r\nAndroid Bundled 29404ms index.ts (3253 modules)\r\n\r\n\u203A Assets (17):\r\nnode_modules\\@react-navigation\\elements\\lib\\module\\assets\\back-icon-mask.png (653B)\r\nnode_modules\\@react-navigation\\elements\\lib\\module\\assets\\back-icon.png (4 variations | 152B)\r\nnode_modules\\@react-navigation\\elements\\lib\\module\\assets\\clear-icon.png (4 variations | 425B)\r\nnode_modules\\@react-navigation\\elements\\lib\\module\\assets\\close-icon.png (4 variations | 235B)\r\nnode_modules\\@react-navigation\\elements\\lib\\module\\assets\\search-icon.png (4 variations | 599B)\r\n\r\n\u203A android bundles (1):\r\n_expo/static/js/android/index-c770c9504036249cf0b8d253a6e05f89.hbc (5.2MB)\r\n\r\n\u203A Files (1):\r\nmetadata.json (1.2KB)\r\n\r\nExported: dist\r\n",
+        "durationMs": 32126
+      },
+      {
+        "name": "cloud-functions-build",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "npm warn Unknown env config \u0022scripts-prepend-node-path\u0022. This will stop working in the next major version of npm. See \u0060npm help npmrc\u0060 for supported config options.\r\n\r\n\u003E build\r\n\u003E tsc\r\n\r\n",
+        "durationMs": 1754
+      }
+    ],
+    "executions": [
+      {
+        "source": "setup[0]",
+        "resolvedExecutable": "C:\\nvm4w\\nodejs\\npm.cmd",
+        "args": [
+          "ci"
+        ],
+        "cwd": "D:\\Qythera AI Rojgar",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32",
+        "nodeExecutable": "C:\\nvm4w\\nodejs\\node.EXE",
+        "nodeVersion": "v24.24.0",
+        "packageManager": "npm",
+        "packageManagerExecutable": "C:\\nvm4w\\nodejs\\npm.cmd",
+        "packageManagerVersion": "11.21.3",
+        "cleanup": {
+          "RootProcessId": 27432,
+          "Completed": true,
+          "ProcessesObserved": 11,
+          "ProcessesTerminated": 1,
+          "Failure": null
+        }
+      },
+      {
+        "source": "setup[1]",
+        "resolvedExecutable": "C:\\nvm4w\\nodejs\\npm.cmd",
+        "args": [
+          "ci"
+        ],
+        "cwd": "D:\\Qythera AI Rojgar\\backend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32",
+        "nodeExecutable": "C:\\nvm4w\\nodejs\\node.EXE",
+        "nodeVersion": "v24.24.0",
+        "packageManager": "npm",
+        "packageManagerExecutable": "C:\\nvm4w\\nodejs\\npm.cmd",
+        "packageManagerVersion": "11.21.3",
+        "cleanup": {
+          "RootProcessId": 19720,
+          "Completed": true,
+          "ProcessesObserved": 9,
+          "ProcessesTerminated": 1,
+          "Failure": null
+        }
+      },
+      {
+        "source": "typescript-typecheck",
+        "resolvedExecutable": "C:\\nvm4w\\nodejs\\npx.CMD",
+        "args": [
+          "tsc",
+          "--noEmit"
+        ],
+        "cwd": "D:\\Qythera AI Rojgar",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32",
+        "nodeExecutable": null,
+        "nodeVersion": null,
+        "packageManager": null,
+        "packageManagerExecutable": null,
+        "packageManagerVersion": null,
+        "cleanup": {
+          "RootProcessId": 14320,
+          "Completed": true,
+          "ProcessesObserved": 7,
+          "ProcessesTerminated": 1,
+          "Failure": null
+        }
+      },
+      {
+        "source": "tests-pass",
+        "resolvedExecutable": "C:\\nvm4w\\nodejs\\npm.cmd",
+        "args": [
+          "test"
+        ],
+        "cwd": "D:\\Qythera AI Rojgar",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32",
+        "nodeExecutable": "C:\\nvm4w\\nodejs\\node.EXE",
+        "nodeVersion": "v24.24.0",
+        "packageManager": "npm",
+        "packageManagerExecutable": "C:\\nvm4w\\nodejs\\npm.cmd",
+        "packageManagerVersion": "11.21.3",
+        "cleanup": {
+          "RootProcessId": 2000,
+          "Completed": true,
+          "ProcessesObserved": 9,
+          "ProcessesTerminated": 1,
+          "Failure": null
+        }
+      },
+      {
+        "source": "android-bundle-export",
+        "resolvedExecutable": "C:\\nvm4w\\nodejs\\npx.CMD",
+        "args": [
+          "expo",
+          "export",
+          "--platform",
+          "android"
+        ],
+        "cwd": "D:\\Qythera AI Rojgar",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32",
+        "nodeExecutable": null,
+        "nodeVersion": null,
+        "packageManager": null,
+        "packageManagerExecutable": null,
+        "packageManagerVersion": null,
+        "cleanup": {
+          "RootProcessId": 22796,
+          "Completed": true,
+          "ProcessesObserved": 8,
+          "ProcessesTerminated": 1,
+          "Failure": null
+        }
+      },
+      {
+        "source": "cloud-functions-build",
+        "resolvedExecutable": "C:\\nvm4w\\nodejs\\npm.cmd",
+        "args": [
+          "run",
+          "build"
+        ],
+        "cwd": "D:\\Qythera AI Rojgar\\backend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32",
+        "nodeExecutable": "C:\\nvm4w\\nodejs\\node.EXE",
+        "nodeVersion": "v24.24.0",
+        "packageManager": "npm",
+        "packageManagerExecutable": "C:\\nvm4w\\nodejs\\npm.cmd",
+        "packageManagerVersion": "11.21.3",
+        "cleanup": {
+          "RootProcessId": 20692,
+          "Completed": true,
+          "ProcessesObserved": 7,
+          "ProcessesTerminated": 1,
+          "Failure": null
+        }
+      }
+    ]
+  }
+}

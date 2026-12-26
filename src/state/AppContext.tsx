@@ -13,7 +13,6 @@ import {
   addSavedBookmark,
   acceptLocalGig,
   ApiApplication,
-  ApiError,
   ApiEmployerProfile,
   ApiNotification,
   ApiUser,
@@ -22,6 +21,7 @@ import {
   applyToJob as apiApplyToJob,
   CatalogItem,
   completeLocalGig,
+  confirmLocalGigCompletion,
   createJobListing as apiCreateJobListing,
   fetchActiveJobs,
   fetchCurrentUser,
@@ -44,6 +44,7 @@ import {
   markNotificationRead as apiMarkNotificationRead,
   publishLocalGig,
   removeSavedBookmark,
+  startLocalGig,
   setStoredToken,
   submitReport as apiSubmitReport,
   submitReview as apiSubmitReview,
@@ -54,10 +55,15 @@ import {
 } from '../services/api';
 import {
   acceptGigPaymentRecord,
+  confirmGigPaymentCompletion,
   createPaymentGigRecord,
   completeGigPaymentRecord,
+  fetchFirebaseGigs,
+  getFirebaseAuthUid,
+  subscribeToFirebaseGigs,
+  startGigPaymentRecord,
 } from '../services/gigPayments';
-import { signOutUser } from '../services/firebaseAuth';
+import { signOutUser, subscribeToAuth } from '../services/firebaseAuth';
 
 export type UserRole = 'worker' | 'employer';
 export type Language = 'en' | 'hi' | 'mr';
@@ -72,6 +78,7 @@ type AppState = {
   isReady: boolean;
   isSyncing: boolean;
   authUid: string | null;
+  firebaseUid: string | null;
   currentUser: ApiUser | null;
   workerProfile: ApiWorkerProfile | null;
   employerProfile: ApiEmployerProfile | null;
@@ -101,7 +108,9 @@ type AppState = {
   refreshData: () => Promise<void>;
   toggleSaved: (itemId: string) => Promise<void>;
   acceptGig: (gigId: string) => Promise<boolean>;
+  startGig: (gigId: string) => Promise<void>;
   completeGig: (gigId: string) => Promise<void>;
+  confirmGigCompletion: (gigId: string) => Promise<void>;
   publishGig: (gig: {
     title: string;
     description: string;
@@ -189,27 +198,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [workerSkill, setWorkerSkillState] = useState<SkillCategory>('plumbing');
   const [workerLocation, setWorkerLocation] = useState<LocationPoint | null>(null);
   const [locationSharingLive, setLocationSharingLive] = useState(false);
+  const [firebaseUid, setFirebaseUid] = useState<string | null>(() => getFirebaseAuthUid());
 
   const syncFromApi = useCallback(async (activeUser: ApiUser | null, activeRole: UserRole | null) => {
     setIsSyncing(true);
     try {
-      const [categoriesRes, jobCatsRes, locsRes, skillsRes, openRes, activeJobsRes] = await Promise.all([
+      const [categoriesRes, jobCatsRes, locsRes, skillsRes, openRes, activeJobsRes, firebaseGigsRes] = await Promise.all([
         fetchServiceCategories().catch(() => [] as CatalogItem[]),
         fetchJobCategories().catch(() => [] as CatalogItem[]),
         fetchLocationsCatalog().catch(() => []),
         fetchSkillsCatalog().catch(() => [] as CatalogItem[]),
         fetchOpenLocalGigs().catch(() => []),
         fetchActiveJobs().catch(() => []),
+        fetchFirebaseGigs().catch(() => [] as Gig[]),
       ]);
 
       setServiceCategories(categoriesRes);
       setJobCategories(jobCatsRes);
       setLocationsCatalog(locsRes);
       setSkillsCatalog(skillsRes);
-      const allOpenMapped = openRes.map((doc) => mapWorkRequestToGig(doc as import('../locales/data/gigs').ApiWorkRequest));
-      const openMapped = activeRole === 'worker' && activeUser
-        ? allOpenMapped.filter((gig) => gig.employerUserId !== activeUser._id)
-        : allOpenMapped;
+      const allOpenMapped = mergeById(
+        openRes.map((doc) => mapWorkRequestToGig(doc as import('../locales/data/gigs').ApiWorkRequest)),
+        firebaseGigsRes.filter((gig) => gig.status === 'open'),
+      );
+      // Keep the employer's own open tasks visible when they switch to the worker
+      // portal. The card disables self-acceptance; other signed-in workers can accept.
+      const openMapped = allOpenMapped;
       const activeJobsMapped = activeJobsRes.map((doc) => mapApiJobToListing(doc as import('../locales/data/gigs').ApiJob));
 
       if (!activeUser || !activeRole) {
@@ -258,7 +272,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         mineJobsMapped = eJobs.map((doc) => mapApiJobToListing(doc as import('../locales/data/gigs').ApiJob));
       }
 
-      const mergedGigs = mergeById(openMapped, mineGigsMapped);
+      const mergedGigs = mergeById(mergeById(openMapped, mineGigsMapped), firebaseGigsRes);
       gigsRef.current = mergedGigs;
       setGigs(mergedGigs);
 
@@ -327,6 +341,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => { active = false; };
   }, [syncFromApi]);
 
+  useEffect(() => subscribeToAuth(
+    setFirebaseUid,
+    (error) => console.warn('Unable to restore Firebase authentication', error),
+  ), []);
+
+  useEffect(() => {
+    if (!firebaseUid) return undefined;
+    return subscribeToFirebaseGigs((firebaseGigs) => {
+      const merged = mergeById(gigsRef.current, firebaseGigs);
+      gigsRef.current = merged;
+      setGigs(merged);
+    }, (error) => console.warn('Unable to receive live task updates', error));
+  }, [firebaseUid]);
+
   const persistUiPrefs = useCallback(async (next: UiPrefs) => {
     try {
       const existingRaw = await AsyncStorage.getItem(UI_PREFS_KEY);
@@ -341,6 +369,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     isReady,
     isSyncing,
     authUid: currentUser?._id ?? null,
+    firebaseUid,
     currentUser,
     workerProfile,
     employerProfile,
@@ -409,7 +438,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       }
     },
-    setWorkerLocation,
+    setWorkerLocation: (location) => {
+      setWorkerLocation(location);
+    },
     setLocationSharingLive,
     refreshData: async () => {
       await syncFromApi(currentUser, role);
@@ -434,34 +465,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     },
     acceptGig: async (gigId) => {
       if (!currentUser) return false;
-      let res: Awaited<ReturnType<typeof acceptLocalGig>>;
-      try {
-        res = await acceptLocalGig(gigId);
-      } catch (error) {
-        if (error instanceof ApiError && error.status === 409) {
-          await syncFromApi(currentUser, role);
-          return false;
-        }
-        throw error;
-      }
-      const updatedGig = mapWorkRequestToGig(res.workRequest as import('../locales/data/gigs').ApiWorkRequest);
+      if (!getFirebaseAuthUid()) throw new Error('Your worker account is still connecting to Firebase. Try again in a moment.');
       await acceptGigPaymentRecord(gigId, currentUser.fullName);
-      const next = gigsRef.current.map((item) => (item.id === gigId ? updatedGig : item));
-      gigsRef.current = next;
-      setGigs(next);
+      try {
+        await acceptLocalGig(gigId);
+      } catch (error) {
+        // Firebase's atomic task record is the source of truth for gig
+        // assignment. Keep its successful reservation even if the API mirror
+        // is unavailable or has stale state.
+        console.warn('Gig accepted in Firebase; API mirror update failed.', error);
+      }
+      await syncFromApi(currentUser, role);
       setWorkerLocation(null);
       setLocationSharingLive(false);
       return true;
     },
+    startGig: async (gigId) => {
+      if (!currentUser) throw new Error('Sign in before starting this task.');
+      await startGigPaymentRecord(gigId);
+      try { await startLocalGig(gigId); } catch (error) { console.warn('API gig start mirror failed; Firebase is authoritative.', error); }
+      await syncFromApi(currentUser, role);
+    },
     completeGig: async (gigId) => {
       if (!currentUser) throw new Error('Sign in before completing this task.');
-      const res = await completeLocalGig(gigId);
-      const updatedGig = mapWorkRequestToGig(res.workRequest as import('../locales/data/gigs').ApiWorkRequest);
       await completeGigPaymentRecord(gigId);
-      const next = gigsRef.current.map((item) => (item.id === gigId ? updatedGig : item));
-      gigsRef.current = next;
-      setGigs(next);
+      try { await completeLocalGig(gigId); } catch (error) { console.warn('API gig completion mirror failed; Firebase is authoritative.', error); }
       setLocationSharingLive(false);
+      await syncFromApi(currentUser, role);
+    },
+    confirmGigCompletion: async (gigId) => {
+      if (!currentUser) throw new Error('Sign in before confirming task completion.');
+      await confirmGigPaymentCompletion(gigId);
+      try { await confirmLocalGigCompletion(gigId); } catch (error) { console.warn('API completion confirmation mirror failed; Firebase is authoritative.', error); }
       await syncFromApi(currentUser, role);
     },
     publishGig: async (gigInput) => {
@@ -484,6 +519,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         payout: gigInput.payout,
         area: gigInput.area,
         category: gigInput.category,
+        customer: currentUser.fullName,
+        employerId: created.employerId,
+        employerUserId: currentUser._id,
         latitude: gigInput.latitude,
         longitude: gigInput.longitude,
       });
@@ -559,6 +597,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }), [
     isReady,
     isSyncing,
+    firebaseUid,
     currentUser,
     workerProfile,
     employerProfile,

@@ -53,7 +53,8 @@ export function EmployerTabs() {
   );
 }
 
-function isOwnEmployerGig(gig: Gig, authUid: string | null, employerProfileId?: string) {
+function isOwnEmployerGig(gig: Gig, authUid: string | null, employerProfileId?: string, firebaseUid?: string | null) {
+  if (firebaseUid && gig.customerUid === firebaseUid) return true;
   if (authUid && gig.employerUserId) return gig.employerUserId === authUid;
   if (employerProfileId && gig.employerId) return gig.employerId === employerProfileId;
   return false;
@@ -61,9 +62,9 @@ function isOwnEmployerGig(gig: Gig, authUid: string | null, employerProfileId?: 
 
 function CustomerHomeScreen() {
   const { t } = useTranslation();
-  const { gigs, authUid, employerProfile, isSyncing, refreshData } = useAppState();
+  const { gigs, authUid, firebaseUid, employerProfile, isSyncing, refreshData } = useAppState();
   const rootNavigation = useNavigation<RootNavigation>();
-  const ownGigs = gigs.filter((gig) => isOwnEmployerGig(gig, authUid, employerProfile?._id));
+  const ownGigs = gigs.filter((gig) => isOwnEmployerGig(gig, authUid, employerProfile?._id, firebaseUid));
   const activeGigs = ownGigs.filter((gig) => gig.status === 'accepted');
   return (
     <Page>
@@ -117,20 +118,21 @@ function CustomerHomeScreen() {
 
 function CustomerRequestsScreen() {
   const { t } = useTranslation();
-  const { gigs, jobs, authUid, currentUser, employerProfile } = useAppState();
+  const { gigs, jobs, authUid, firebaseUid, currentUser, employerProfile, confirmGigCompletion } = useAppState();
   const rootNavigation = useNavigation<RootNavigation>();
   const ownGigs = useMemo(
-    () => gigs.filter((gig) => isOwnEmployerGig(gig, authUid, employerProfile?._id)),
-    [gigs, authUid, employerProfile?._id],
+    () => gigs.filter((gig) => isOwnEmployerGig(gig, authUid, employerProfile?._id, firebaseUid)),
+    [gigs, authUid, firebaseUid, employerProfile?._id],
   );
   const ownJobs = jobs.filter((job) => (authUid && job.employerUserId === authUid) || (employerProfile?._id && job.employerId === employerProfile._id));
   const [paymentStatuses, setPaymentStatuses] = useState<Record<string, GigPaymentStatus>>({});
   const [payingGigId, setPayingGigId] = useState<string | null>(null);
+  const [confirmingGigId, setConfirmingGigId] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    const completed = ownGigs.filter((gig) => gig.status === 'completed');
-    void Promise.all(completed.map(async (gig) => {
+    const payable = ownGigs.filter((gig) => gig.status === 'completed');
+    void Promise.all(payable.map(async (gig) => {
       try {
         return [gig.id, await fetchGigPaymentStatus(gig.id)] as const;
       } catch (error) {
@@ -181,12 +183,32 @@ function CustomerRequestsScreen() {
       Alert.alert(t('customer.paymentSucceeded'));
     } catch (error) {
       const paymentError = error as { code?: unknown; description?: unknown; message?: unknown };
-      const details = String(paymentError.description ?? paymentError.message ?? '');
+      const errorCode = String(paymentError.code ?? '');
+      const details = errorCode === 'functions/not-found' || errorCode === 'not-found'
+        ? t('customer.paymentBackendUnavailable')
+        : errorCode === 'functions/failed-precondition' || errorCode === 'razorpay-not-configured'
+          ? t('customer.paymentSetupRequired')
+          : errorCode === 'functions/unauthenticated'
+            ? t('customer.paymentSignInRequired')
+            : String(paymentError.description ?? paymentError.message ?? '');
       const cancelled = String(paymentError.code) === '0' || /cancel/i.test(details);
       console.error('Unable to complete gig payment', error);
       Alert.alert(t(cancelled ? 'customer.paymentCancelled' : 'customer.paymentFailed'), cancelled ? undefined : details || undefined);
     } finally {
       setPayingGigId(null);
+    }
+  };
+
+  const confirmCompletion = async (gig: Gig) => {
+    if (confirmingGigId) return;
+    setConfirmingGigId(gig.id);
+    try {
+      await confirmGigCompletion(gig.id);
+      await payForGig(gig);
+    } catch (error) {
+      Alert.alert(t('common.error'), error instanceof Error ? error.message : t('common.error'));
+    } finally {
+      setConfirmingGigId(null);
     }
   };
 
@@ -198,22 +220,23 @@ function CustomerRequestsScreen() {
         <View key={gig.id} style={styles.requestCard}>
           <GigCard gig={gig} onAccept={() => {}} onOpen={() => rootNavigation.navigate('GigDetails', { gigId: gig.id })} />
           <View style={styles.requestFooter}>
-            {gig.status === 'open' ? <Badge label={t('customer.waitingForWorker')} tone="amber" /> : gig.status === 'accepted' ? (
-              <>
-                <Badge label={t('customer.workerAccepted')} />
-                <PrimaryButton compact title={t('gig.trackWorker')} onPress={() => rootNavigation.navigate('GigMap', { gigId: gig.id })} />
-              </>
-            ) : paymentStatuses[gig.id] === 'paid' ? (
-              <Badge label={t('customer.paymentPaid')} />
-            ) : (
-              <PrimaryButton
-                compact
-                title={payingGigId === gig.id ? t('customer.paymentProgress') : t('customer.payNow', { payout: gig.payout })}
-                onPress={() => { void payForGig(gig); }}
-                busy={payingGigId === gig.id}
-                disabled={payingGigId !== null}
-              />
-            )}
+            {gig.status === 'open' ? <Badge label={t('customer.waitingForWorker')} tone="amber" /> : gig.status === 'accepted' || gig.status === 'in_progress' ? <>
+              <Badge label={t('customer.workerAccepted')} />
+              <PrimaryButton compact title={t('gig.trackWorker')} onPress={() => rootNavigation.navigate('GigMap', { gigId: gig.id })} />
+            </> : gig.status === 'completion_pending' ? (
+              <PrimaryButton compact title={confirmingGigId === gig.id ? t('common.loading') : t('customer.confirmCompletion')} busy={confirmingGigId === gig.id} disabled={confirmingGigId !== null} onPress={() => { void confirmCompletion(gig); }} />
+            ) : paymentStatuses[gig.id] !== 'paid' ? (
+              <View style={styles.requestFooter}>
+                <BodyText>{t('customer.paymentTerms')}</BodyText>
+                <PrimaryButton
+                  compact
+                  title={payingGigId === gig.id ? t('customer.paymentProgress') : t('customer.payNow', { payout: gig.payout })}
+                  onPress={() => { void payForGig(gig); }}
+                  busy={payingGigId === gig.id}
+                  disabled={payingGigId !== null}
+                />
+              </View>
+            ) : <View style={styles.requestFooter}><Badge label={t('customer.paymentPaid')} />{gig.paymentReference ? <BodyText>Razorpay payment · {gig.paymentReference}</BodyText> : null}<Badge label={t('gig.pendingEarnings')} /></View>}
           </View>
         </View>
       )) : <EmptyState title={t('customer.noRequests')} detail={t('customer.postFirstTask')} />}
@@ -235,9 +258,9 @@ function CustomerRequestsScreen() {
 }
 function CustomerMapTab() {
   const { t } = useTranslation();
-  const { gigs, authUid, employerProfile, workerLocation, locationSharingLive } = useAppState();
+  const { gigs, authUid, firebaseUid, employerProfile, workerLocation, locationSharingLive } = useAppState();
   const rootNavigation = useNavigation<RootNavigation>();
-  const activeGig = gigs.find((gig) => isOwnEmployerGig(gig, authUid, employerProfile?._id) && gig.status === 'accepted');
+  const activeGig = gigs.find((gig) => isOwnEmployerGig(gig, authUid, employerProfile?._id, firebaseUid) && (gig.status === 'accepted' || gig.status === 'in_progress'));
   return (
     <Page>
       <Heading>{t('gig.liveMap')}</Heading>

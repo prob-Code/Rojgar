@@ -2,13 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getDatabase } from 'firebase-admin/database';
 import { defineSecret } from 'firebase-functions/params';
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
-import { verifyRazorpaySignature } from './razorpaySecurity.js';
+import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
+import { verifyRazorpaySignature, verifyRazorpayWebhookSignature } from './razorpaySecurity.js';
 
 const googleRoutesApiKey = defineSecret('GOOGLE_ROUTES_API_KEY');
 const groqApiKey = defineSecret('GROQ_API_KEY');
 const razorpayKeyId = defineSecret('RAZORPAY_KEY_ID');
 const razorpayKeySecret = defineSecret('RAZORPAY_KEY_SECRET');
+const razorpayWebhookSecret = defineSecret('RAZORPAY_WEBHOOK_SECRET');
 const functionsRegion = 'asia-south1';
 const groqModel = 'openai/gpt-oss-20b';
 
@@ -32,7 +33,14 @@ type GigRecord = {
   payout?: number;
   latitude?: number;
   longitude?: number;
+  acceptedAt?: number;
+  startedAt?: number;
+  completedAt?: number;
+  completionSubmittedAt?: number;
+  customerConfirmedAt?: number;
+  completionConfirmedAt?: number;
   payment?: GigPayment;
+  payoutRecord?: { status: 'pending' | 'payout_ready' | 'eligible' | 'paid'; createdAt?: number; eligibleAt?: number };
 };
 
 type GigPayment = {
@@ -84,8 +92,8 @@ function validateGigId(gigId: unknown): asserts gigId is string {
 function getRazorpayCredentials() {
   const keyId = razorpayKeyId.value();
   const keySecret = razorpayKeySecret.value();
-  if (!keyId || !keySecret) {
-    throw new HttpsError('failed-precondition', 'Razorpay is not configured on the server.');
+  if (!keyId || !keySecret || !keyId.startsWith('rzp_test_')) {
+    throw new HttpsError('failed-precondition', 'Configure Razorpay test credentials on the server before accepting payments.');
   }
   return {
     keyId,
@@ -121,8 +129,8 @@ async function getPayableGig(gigId: string, customerUid: string) {
   if (gig.customerUid !== customerUid) {
     throw new HttpsError('permission-denied', 'Only the task customer can pay for this gig.');
   }
-  if (gig.status !== 'completed') {
-    throw new HttpsError('failed-precondition', 'Payment is available after the worker completes the task.');
+  if (gig.status !== 'completed' || typeof gig.customerConfirmedAt !== 'number') {
+    throw new HttpsError('failed-precondition', 'Payment is available after the customer confirms task completion.');
   }
   if (typeof gig.payout !== 'number' || !Number.isFinite(gig.payout) || gig.payout <= 0) {
     throw new HttpsError('failed-precondition', 'This gig does not have a valid payout amount.');
@@ -272,6 +280,9 @@ export const verifyGigPayment = onCall(
       || savedPayment.amountPaise !== amountPaise
     ) {
       if (savedPayment?.status === 'paid' && savedPayment.paymentId === paymentId) {
+        await gigRef.child(`paymentTransactions/${paymentId}`).set({
+          taskId: gigId, orderId, paymentId, amountPaise, currency: 'INR', status: 'captured', verifiedAt: savedPayment.paidAt ?? Date.now(),
+        });
         return { paid: true, paymentId };
       }
       throw new HttpsError('failed-precondition', 'This payment order is no longer valid.');
@@ -327,9 +338,165 @@ export const verifyGigPayment = onCall(
     if (finalPayment?.status !== 'paid' || finalPayment.paymentId !== paymentId) {
       throw new HttpsError('aborted', 'The payment could not be recorded. Contact support with your Razorpay payment ID.');
     }
+    await gigRef.child(`paymentTransactions/${paymentId}`).set({
+      taskId: gigId, orderId, paymentId, amountPaise, currency: 'INR', status: 'captured', verifiedAt: finalPayment.paidAt ?? Date.now(),
+    });
     return { paid: true, paymentId };
   },
 );
+
+export const razorpayPaymentWebhook = onRequest(
+  { region: functionsRegion, secrets: [razorpayWebhookSecret], maxInstances: 10 },
+  async (request, response) => {
+    if (request.method !== 'POST') {
+      response.status(405).send('Method not allowed');
+      return;
+    }
+    const signature = request.get('x-razorpay-signature') ?? '';
+    if (!verifyRazorpayWebhookSignature(request.rawBody, signature, razorpayWebhookSecret.value())) {
+      response.status(401).send('Invalid webhook signature');
+      return;
+    }
+    let payload: {
+      event?: string;
+      payload?: { payment?: { entity?: { id?: unknown; order_id?: unknown; amount?: unknown; currency?: unknown; status?: unknown } } };
+    };
+    try {
+      payload = JSON.parse(request.rawBody.toString('utf8')) as typeof payload;
+    } catch {
+      response.status(400).send('Invalid webhook body');
+      return;
+    }
+    if (payload.event !== 'payment.captured') {
+      response.status(200).json({ received: true, ignored: true });
+      return;
+    }
+    const payment = payload.payload?.payment?.entity;
+    if (
+      typeof payment?.id !== 'string'
+      || typeof payment.order_id !== 'string'
+      || typeof payment.amount !== 'number'
+      || payment.currency !== 'INR'
+      || payment.status !== 'captured'
+    ) {
+      response.status(400).send('Invalid captured payment');
+      return;
+    }
+    const matching = await getDatabase().ref('gigs')
+      .orderByChild('payment/orderId')
+      .equalTo(payment.order_id)
+      .limitToFirst(2)
+      .get();
+    const entries = Object.entries(matching.val() ?? {}) as Array<[string, GigRecord]>;
+    if (entries.length !== 1) {
+      response.status(entries.length ? 409 : 404).send('Payment order was not found');
+      return;
+    }
+    const [gigId, gig] = entries[0];
+    const saved = gig.payment;
+    if (saved?.status === 'paid' && saved.paymentId === payment.id) {
+      await getDatabase().ref(`gigs/${gigId}/paymentTransactions/${payment.id}`).set({
+        taskId: gigId, orderId: payment.order_id, paymentId: payment.id,
+        amountPaise: payment.amount, currency: 'INR', status: 'captured', verifiedAt: saved.paidAt ?? Date.now(),
+      });
+      response.status(200).json({ received: true, duplicate: true });
+      return;
+    }
+    if (saved?.status !== 'pending' || saved.orderId !== payment.order_id || saved.amountPaise !== payment.amount) {
+      response.status(409).send('Payment does not match the saved order');
+      return;
+    }
+    const updated = await getDatabase().ref(`gigs/${gigId}/payment`).transaction((current: GigPayment | null) => {
+      if (current?.status === 'paid' && current.paymentId === payment.id) return current;
+      if (current?.status !== 'pending' || current.orderId !== payment.order_id || current.amountPaise !== payment.amount) return;
+      return { ...current, status: 'paid', paymentId: payment.id, paidAt: Date.now() };
+    });
+    if (!updated.committed && (updated.snapshot.val() as GigPayment | null)?.paymentId !== payment.id) {
+      response.status(409).send('Payment state changed during verification');
+      return;
+    }
+    await getDatabase().ref(`gigs/${gigId}/paymentTransactions/${payment.id}`).set({
+      taskId: gigId, orderId: payment.order_id, paymentId: payment.id,
+      amountPaise: payment.amount, currency: 'INR', status: 'captured',
+      verifiedAt: (updated.snapshot.val() as GigPayment | null)?.paidAt ?? Date.now(),
+    });
+    response.status(200).json({ received: true });
+  },
+);
+
+// RTDB transactions are the authority for task assignment and lifecycle. The
+// REST API is kept as a feed/profile compatibility layer for existing clients.
+export const acceptGigTask = onCall({ region: functionsRegion, maxInstances: 10 }, async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Sign in before accepting a task.');
+  const gigId = request.data?.gigId;
+  validateGigId(gigId);
+  const gigRef = getDatabase().ref(`gigs/${gigId}`);
+  const result = await gigRef.transaction((value: GigRecord | null) => {
+    if (!value || value.status !== 'open' || value.customerUid === uid) return;
+    return { ...value, status: 'accepted', workerUid: uid, acceptedAt: Date.now() };
+  });
+  const gig = result.snapshot.val() as GigRecord | null;
+  if (!result.committed) {
+    if (gig?.status === 'accepted' && gig.workerUid === uid) return { accepted: true, gig };
+    if (gig?.customerUid === uid) throw new HttpsError('permission-denied', 'You cannot accept your own task.');
+    throw new HttpsError('already-exists', 'This task has already been accepted or is no longer available.');
+  }
+  return { accepted: true, gig };
+});
+
+export const startGigTask = onCall({ region: functionsRegion, maxInstances: 10 }, async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Sign in before starting a task.');
+  const gigId = request.data?.gigId;
+  validateGigId(gigId);
+  const gigRef = getDatabase().ref(`gigs/${gigId}`);
+  const result = await gigRef.transaction((value: GigRecord | null) => {
+    if (!value || value.workerUid !== uid || value.status !== 'accepted') return;
+    return { ...value, status: 'in_progress', startedAt: Date.now() };
+  });
+  const gig = result.snapshot.val() as GigRecord | null;
+  if (!result.committed && !(gig?.status === 'in_progress' && gig.workerUid === uid)) {
+    throw new HttpsError('failed-precondition', 'Only the assigned worker can start after customer payment is verified.');
+  }
+  return { started: true, gig };
+});
+
+export const completeGigTask = onCall({ region: functionsRegion, maxInstances: 10 }, async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Sign in before completing a task.');
+  const gigId = request.data?.gigId;
+  validateGigId(gigId);
+  const gigRef = getDatabase().ref(`gigs/${gigId}`);
+  const result = await gigRef.transaction((value: GigRecord | null) => {
+    if (!value || value.workerUid !== uid || value.status !== 'in_progress') return;
+    return { ...value, status: 'completion_pending', completionSubmittedAt: Date.now() };
+  });
+  const gig = result.snapshot.val() as GigRecord | null;
+  if (!result.committed && !(gig?.status === 'completion_pending' && gig.workerUid === uid)) {
+    throw new HttpsError('failed-precondition', 'Only the assigned worker can complete a started task.');
+  }
+  return { completed: true, gig };
+});
+
+export const confirmGigCompletion = onCall({ region: functionsRegion, maxInstances: 10 }, async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Sign in before confirming completion.');
+  const gigId = request.data?.gigId;
+  validateGigId(gigId);
+  const gigRef = getDatabase().ref(`gigs/${gigId}`);
+  const result = await gigRef.transaction((value: GigRecord | null) => {
+    if (!value || value.customerUid !== uid || value.status !== 'completion_pending') return;
+    if (value.completionConfirmedAt) return value;
+    const customerConfirmedAt = Date.now();
+    return { ...value, status: 'completed', customerConfirmedAt, completedAt: customerConfirmedAt, completionConfirmedAt: customerConfirmedAt, payoutRecord: { status: 'pending', createdAt: customerConfirmedAt } };
+  });
+  const gig = result.snapshot.val() as GigRecord | null;
+  if (!result.committed && !(gig?.completionConfirmedAt && gig.customerUid === uid)) {
+    throw new HttpsError('failed-precondition', 'Only the customer can confirm a completed task.');
+  }
+  return { confirmed: true, payoutStatus: gig?.payoutRecord?.status ?? 'eligible' };
+});
 
 export const chatWithRozgarAssistant = onCall(
   { region: functionsRegion, secrets: [groqApiKey], timeoutSeconds: 60, maxInstances: 10 },
@@ -459,7 +626,7 @@ export const getGigRoute = onCall(
     const gigSnapshot = await database.ref(`gigs/${gigId}`).get();
     if (!gigSnapshot.exists()) throw new HttpsError('not-found', 'Gig not found.');
     const gig = gigSnapshot.val() as GigRecord;
-    if (gig.status !== 'accepted' || (uid !== gig.customerUid && uid !== gig.workerUid)) {
+    if (gig.status !== 'in_progress' || (uid !== gig.customerUid && uid !== gig.workerUid)) {
       throw new HttpsError('permission-denied', 'Only the accepted gig participants can view this route.');
     }
 

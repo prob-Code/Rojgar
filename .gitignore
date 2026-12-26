@@ -38,7 +38,9 @@ yarn-error.*
 /google-services.json
 /GoogleService-Info.plist
 /.firebaserc
-/backend/.env*
+/backend/.env
+/backend/.env.*
+!/backend/.env.example
 /backend/service-account*.json
 /backend/lib/
 

@@ -120,6 +120,7 @@ function NearbyGigsScreen({ navigation }: NearbyProps) {
   const { t } = useTranslation();
   const {
     authUid,
+    firebaseUid,
     currentUser,
     gigs,
     jobs,
@@ -137,12 +138,12 @@ function NearbyGigsScreen({ navigation }: NearbyProps) {
     refreshData,
     markNotificationRead,
   } = useAppState();
-  const rootNavigation = useNavigation<RootNavigation>();
+  const rootNavigation = navigation.getParent<RootNavigation>()!;
   const [query, setQuery] = useState('');
   const recommendations = useMemo(() => recommendGigs(gigs, workerSkill, workerLocation), [gigs, workerSkill, workerLocation]);
   const filteredGigs = recommendations.filter((gig) => `${gig.title} ${gig.area} ${gig.category} ${gig.description}`.toLowerCase().includes(query.toLowerCase()));
   const filteredJobs = jobs.filter((job) => job.status === 'active' && `${job.title} ${job.companyName} ${job.locationName} ${job.skillNames.join(' ')} ${job.description}`.toLowerCase().includes(query.toLowerCase()));
-  const activeGig = gigs.find((gig) => gig.status === 'accepted' && (!gig.workerUserId || gig.workerUserId === authUid));
+  const activeGig = gigs.find((gig) => (gig.status === 'accepted' || gig.status === 'in_progress') && (!gig.workerUserId || gig.workerUserId === authUid || gig.workerUserId === firebaseUid));
   const unreadNotifs = notifications.filter((n) => !n.isRead);
 
   const acceptTask = async (gigId: string) => {
@@ -201,11 +202,6 @@ function NearbyGigsScreen({ navigation }: NearbyProps) {
     }
   };
 
-  const confirmGigAcceptance = (gig: Gig) => Alert.alert(t('gig.acceptTitle'), t('gig.acceptPrompt', { payout: gig.payout }), [
-    { text: t('common.cancel'), style: 'cancel' },
-    { text: t('gig.confirmAccept', { payout: gig.payout }), onPress: () => { void acceptTask(gig.id); } },
-  ]);
-
   return (
     <Page contentStyle={styles.homePage}>
       <View style={styles.topHeader}>
@@ -250,12 +246,13 @@ function NearbyGigsScreen({ navigation }: NearbyProps) {
         <GigCard
           key={gig.id}
           gig={gig}
+          ownTask={gig.customerUid === firebaseUid || gig.employerUserId === currentUser?._id}
           distanceKm={gig.distanceFromWorkerKm}
           matchScore={gig.matchScore}
           recommendationReason={gig.recommendationReason}
           saved={savedIds.includes(gig.id)}
           onSave={() => { void handleToggleSaved(gig.id); }}
-          onAccept={() => confirmGigAcceptance(gig)}
+          onAccept={() => rootNavigation.navigate('GigDetails', { gigId: gig.id })}
           onOpen={() => rootNavigation.navigate('GigDetails', { gigId: gig.id })}
         />
       )) : <EmptyState title={t('gig.noNearby')} detail={t('gig.tryAnotherSkill')} />}
@@ -289,7 +286,7 @@ function NearbyGigsScreen({ navigation }: NearbyProps) {
 
 function MyGigsScreen() {
   const { t } = useTranslation();
-  const { authUid, gigs, jobs, applications, workHistory, completeGig, withdrawJobApplication } = useAppState();
+  const { authUid, firebaseUid, gigs, jobs, applications, workHistory, completeGig, withdrawJobApplication } = useAppState();
   const rootNavigation = useNavigation<RootNavigation>();
   const markComplete = async (gigId: string) => {
     try {
@@ -300,20 +297,22 @@ function MyGigsScreen() {
       Alert.alert(t('common.error'), error instanceof Error ? error.message : undefined);
     }
   };
-  const mine = gigs.filter((gig) => gig.status !== 'open' && (!gig.workerUserId || gig.workerUserId === authUid));
+  const mine = gigs.filter((gig) => gig.status !== 'open' && (!gig.workerUserId || gig.workerUserId === authUid || gig.workerUserId === firebaseUid));
+  const pendingPayout = mine.filter((gig) => gig.payoutStatus === 'pending' || gig.payoutStatus === 'payout_ready' || gig.payoutStatus === 'processing' || gig.payoutStatus === 'paid').reduce((total, gig) => total + gig.payout, 0);
   return (
     <Page>
       <Heading>{t('tabs.myGigs')}</Heading>
       <BodyText>{t('gig.myGigsSubtitle')} ({workHistory.length} completed in history)</BodyText>
+      <Card style={styles.myGigCard}><Text style={styles.metaText}>₹{pendingPayout.toLocaleString('en-IN')} · {t('gig.pendingEarnings')}</Text><BodyText>{t('gig.payoutNotConnected')}</BodyText></Card>
       {mine.length ? mine.map((gig) => (
         <Card key={gig.id} style={styles.myGigCard}>
           <GigCard gig={gig} onAccept={() => {}} onOpen={() => rootNavigation.navigate('GigDetails', { gigId: gig.id })} />
-          {gig.status === 'accepted' ? (
+          {gig.status === 'accepted' || gig.status === 'in_progress' ? (
             <View style={styles.myGigActions}>
               <PrimaryButton compact title={t('gig.trackWorker')} onPress={() => rootNavigation.navigate('GigMap', { gigId: gig.id })} />
-              <Pressable onPress={() => { void markComplete(gig.id); }} style={styles.completeButton}><Text style={styles.completeText}>{t('gig.markComplete')}</Text></Pressable>
+              {gig.status === 'in_progress' ? <Pressable onPress={() => { void markComplete(gig.id); }} style={styles.completeButton}><Text style={styles.completeText}>{t('gig.markComplete')}</Text></Pressable> : null}
             </View>
-          ) : <Badge label={t('gig.completed')} />}
+          ) : gig.status === 'completion_pending' ? <Badge label={t('gig.completionSubmitted')} /> : <Badge label={t('gig.completed')} />}
         </Card>
       )) : <EmptyState title={t('gig.noAcceptedGigs')} detail={t('gig.discoverGigsHint')} />}
 
@@ -347,9 +346,9 @@ function MyGigsScreen() {
 
 function WorkerMapTab() {
   const { t } = useTranslation();
-  const { authUid, gigs, workerLocation, locationSharingLive } = useAppState();
+  const { authUid, firebaseUid, gigs, workerLocation, locationSharingLive } = useAppState();
   const rootNavigation = useNavigation<RootNavigation>();
-  const activeGig = gigs.find((gig) => gig.status === 'accepted' && (!gig.workerUserId || gig.workerUserId === authUid));
+  const activeGig = gigs.find((gig) => (gig.status === 'accepted' || gig.status === 'in_progress') && (!gig.workerUserId || gig.workerUserId === authUid || gig.workerUserId === firebaseUid));
   return (
     <Page>
       <Heading>{t('gig.liveMap')}</Heading>
@@ -478,20 +477,25 @@ function WorkerProfileScreen() {
 
 export function GigDetailsScreen({ route, navigation }: GigDetailsProps) {
   const { t } = useTranslation();
-  const { authUid, role, gigs, acceptGig, completeGig, submitReview, submitReport } = useAppState();
+  const { authUid, firebaseUid, role, gigs, acceptGig, completeGig, submitReview, submitReport } = useAppState();
+  const [accepting, setAccepting] = useState(false);
   const acceptTask = async (gigId: string) => {
+    if (accepting) return;
+    setAccepting(true);
     try {
       if (await acceptGig(gigId)) navigation.navigate('GigMap', { gigId });
       else Alert.alert(t('gig.unavailableTitle'), t('gig.unavailableBody'));
     } catch (error) {
       console.error('Unable to accept gig', error);
       Alert.alert(t('common.error'), error instanceof Error ? error.message : undefined);
+    } finally {
+      setAccepting(false);
     }
   };
   const markComplete = async (gigId: string) => {
     try {
       await completeGig(gigId);
-      Alert.alert(t('gig.completed'), 'Task marked completed in Firestore.');
+      Alert.alert(t('gig.completeSuccessTitle'), t('gig.completeSuccessBody'));
     } catch (error) {
       console.error('Unable to complete gig', error);
       Alert.alert(t('common.error'), error instanceof Error ? error.message : undefined);
@@ -529,7 +533,7 @@ export function GigDetailsScreen({ route, navigation }: GigDetailsProps) {
             reportedUserId: gig.employerUserId,
             reason: 'User flagged listing from mobile app',
           })
-            .then(() => Alert.alert('Reported', 'Thank you. Your report is logged in Firestore.'))
+            .then(() => Alert.alert('Reported', 'Thank you. Your report has been submitted.'))
             .catch((err) => Alert.alert(t('common.error'), err instanceof Error ? err.message : undefined));
         },
       },
@@ -541,15 +545,15 @@ export function GigDetailsScreen({ route, navigation }: GigDetailsProps) {
       <View style={styles.detailTop}><View style={styles.detailIcon}><Wrench size={24} color={colors.primary} /></View><View style={{ flex: 1, gap: 4 }}><Heading style={styles.detailTitle}>{gig.title}</Heading><Text style={styles.metaText}>{gig.customer} · {gig.area}</Text></View></View>
       <Card style={styles.payoutCard}><Text style={styles.payoutLabel}>{t('gig.fixedPayout')}</Text><Text style={styles.payoutAmount}>₹{gig.payout}</Text><Text style={styles.metaText}>{t('gig.noHourlyRate')}</Text></Card>
       <SectionTitle title={t('gig.taskDetails')} />
-      <Card style={{ gap: 12 }}><BodyText>{gig.description}</BodyText><View style={styles.metaRow}><View style={styles.locationRow}><MapPin size={15} color={colors.primary} /><Text style={styles.metaText}>{gig.address || gig.area}</Text></View><View style={styles.locationRow}><Clock3 size={15} color={colors.primary} /><Text style={styles.metaText}>{t('gig.timeEstimate', { minutes: gig.etaMinutes })}</Text></View></View></Card>
+      <Card style={{ gap: 12 }}><BodyText>{gig.description}</BodyText><View style={styles.metaRow}><View style={styles.locationRow}><MapPin size={15} color={colors.primary} /><Text style={styles.metaText}>{gig.address || gig.area}{gig.distanceKm ? ` · ${gig.distanceKm.toFixed(1)} km` : ''}</Text></View><View style={styles.locationRow}><Clock3 size={15} color={colors.primary} /><Text style={styles.metaText}>{t('gig.timeEstimate', { minutes: gig.etaMinutes })}</Text></View></View><BodyText>{t(`gig.category.${gig.category}`)}</BodyText>{gig.status !== 'open' ? <BodyText>{gig.paymentStatus === 'paid' ? t('customer.paymentPaid') : t('gig.paymentRequiredBeforeStart')}</BodyText> : null}</Card>
       <SectionTitle title={t('gig.customerLocation')} />
       <Pressable onPress={() => navigation.navigate('GigMap', { gigId: gig.id })} style={styles.mapPreview}><Text style={styles.mapPreviewLabel}>{t('gig.openMapToNavigate')}</Text></Pressable>
       <View style={styles.detailBottom}>
-        {gig.status === 'open' ? <PrimaryButton title={t('gig.acceptFor', { payout: gig.payout })} onPress={() => Alert.alert(t('gig.acceptTitle'), t('gig.acceptPrompt', { payout: gig.payout }), [
+      {gig.status === 'open' && role === 'worker' && gig.customerUid !== firebaseUid && gig.employerUserId !== authUid ? <PrimaryButton title={accepting ? t('gig.acceptanceProcessing') : t('gig.acceptFor', { payout: gig.payout })} busy={accepting} disabled={accepting} onPress={() => Alert.alert(t('gig.acceptTitle'), t('gig.acceptPrompt', { payout: gig.payout }), [
           { text: t('common.cancel'), style: 'cancel' },
           { text: t('gig.confirmAccept', { payout: gig.payout }), onPress: () => { void acceptTask(gig.id); } },
-        ])} /> : gig.status === 'accepted' ? <PrimaryButton title={t('gig.trackWorker')} onPress={() => navigation.navigate('GigMap', { gigId: gig.id })} /> : <Badge label={t('gig.completed')} />}
-        {gig.status === 'accepted' ? <Pressable onPress={() => { void markComplete(gig.id); }} style={styles.completeButton}><Text style={styles.completeText}>{t('gig.markComplete')}</Text></Pressable> : null}
+        ])} /> : gig.status === 'accepted' || gig.status === 'in_progress' ? <PrimaryButton title={t('gig.trackWorker')} onPress={() => navigation.navigate('GigMap', { gigId: gig.id })} /> : gig.status === 'completion_pending' ? <Badge label={t('gig.completionSubmitted')} /> : gig.status === 'completed' ? <Badge label={t('gig.completed')} /> : role === 'worker' && (gig.customerUid === firebaseUid || gig.employerUserId === authUid) ? <Badge label={t('gig.yourTask')} /> : null}
+        {gig.status === 'in_progress' && role === 'worker' ? <Pressable onPress={() => { void markComplete(gig.id); }} style={styles.completeButton}><Text style={styles.completeText}>{t('gig.markComplete')}</Text></Pressable> : null}
         {gig.status === 'completed' && reviewTargetId && reviewTargetId !== authUid ? (
           <Pressable onPress={() => { void handleRate(); }} style={styles.completeButton}><Text style={styles.completeText}>Leave 5★ Review</Text></Pressable>
         ) : null}

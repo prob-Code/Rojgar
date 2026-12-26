@@ -39,9 +39,9 @@
     "vitest": "5.1.2"
   },
   "scripts": {
-    "start": "expo start --go",
-    "android": "expo start --android --go",
-    "ios": "expo start --ios --go",
+    "start": "expo start --dev-client",
+    "android": "expo start --android --dev-client",
+    "ios": "expo start --ios --dev-client",
     "test": "vitest run",
     "web": "expo start --web"
   },

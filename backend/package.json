@@ -6,8 +6,9 @@
     "node": "22"
   },
   "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
     "build": "tsc",
-    "test": "npm run build && node --test test/razorpaySecurity.node.js",
+    "test": "npm run build && node --test test/*.node.js",
     "deploy": "firebase deploy --only functions"
   },
   "dependencies": {

@@ -24,6 +24,8 @@ export function GigCard({
   matchScore,
   recommendationReason,
   saved,
+  ownTask,
+  accepting,
   onSave,
   onAccept,
   onOpen,
@@ -33,6 +35,8 @@ export function GigCard({
   matchScore?: number;
   recommendationReason?: string;
   saved?: boolean;
+  ownTask?: boolean;
+  accepting?: boolean;
   onSave?: () => void;
   onAccept: () => void;
   onOpen?: () => void;
@@ -65,7 +69,7 @@ export function GigCard({
             <View style={styles.matchRow}><Sparkles size={12} color={colors.primary} /><Text style={styles.matchText}>{t('gig.matchScore', { score: matchScore })} · {recommendationReason ? t(`gig.reason.${recommendationReason}`) : ''}</Text></View>
           ) : <Text style={styles.timeText}>{t('gig.posted', { time: gig.createdAt })}</Text>}
         </View>
-        <PrimaryButton title={gig.status === 'accepted' ? t('gig.trackGig') : gig.status === 'completed' ? t('gig.completed') : t('gig.acceptGig')} onPress={onAccept} compact disabled={gig.status !== 'open'} />
+        <PrimaryButton title={ownTask ? t('gig.yourTask') : accepting ? t('gig.acceptanceProcessing') : gig.status === 'accepted' || gig.status === 'in_progress' ? t('gig.trackGig') : gig.status === 'completion_pending' ? t('gig.completionSubmitted') : gig.status === 'completed' ? t('gig.completed') : t('gig.viewAcceptTask')} onPress={onAccept} compact busy={accepting} disabled={ownTask || accepting || gig.status !== 'open'} />
       </View>
     </Card>
   );
