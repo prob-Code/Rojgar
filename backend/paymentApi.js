@@ -223,6 +223,21 @@ async function createOrder(req, res) {
         await firebaseServices().database.ref(`razorpayOrders/${current.orderId}`).set({ gigId, customerUid: uid, amountPaise, createdAt });
         return send(res, 200, { keyId: credentials.keyId, orderId: current.orderId, amount: amountPaise, currency: current.currency || 'INR', gigId });
       }
+      if (current == null) {
+        // Recover if the reservation disappeared between the two transactions.
+        // The compare-and-set ensures concurrent callers still converge on one order.
+        const recovered = await paymentRef.transaction((value) => value == null ? orderData : undefined);
+        const recoveredPayment = recovered.snapshot.val();
+        if (recovered.committed && recoveredPayment?.status === 'pending' && recoveredPayment.orderId === order.id) {
+          await firebaseServices().database.ref(`razorpayOrders/${order.id}`).set({ gigId, customerUid: uid, amountPaise, createdAt: orderData.createdAt });
+          return send(res, 201, { keyId: credentials.keyId, orderId: order.id, amount: amountPaise, currency: 'INR', gigId });
+        }
+        if (recoveredPayment?.status === 'pending' && recoveredPayment.orderId && recoveredPayment.amountPaise === amountPaise) {
+          const createdAt = recoveredPayment.createdAt || Date.now();
+          await firebaseServices().database.ref(`razorpayOrders/${recoveredPayment.orderId}`).set({ gigId, customerUid: uid, amountPaise, createdAt });
+          return send(res, 200, { keyId: credentials.keyId, orderId: recoveredPayment.orderId, amount: amountPaise, currency: recoveredPayment.currency || 'INR', gigId });
+        }
+      }
       if (current?.status === 'paid') throw new PaymentApiError(409, 'This gig has already been paid.', 'already-paid');
       if (current?.status === 'creating') throw new PaymentApiError(409, 'A payment order is already being created. Retry shortly.', 'order-in-progress');
       throw new PaymentApiError(409, 'The payment order could not be saved. Check the payment status before retrying.', 'order-save-conflict');
