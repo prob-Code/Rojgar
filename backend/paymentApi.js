@@ -58,10 +58,14 @@ async function authenticatedUid(req) {
 function razorpayCredentials() {
   const keyId = process.env.RAZORPAY_KEY_ID?.trim();
   const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
-  if (!keyId || !keySecret || !keyId.startsWith('rzp_test_')) {
-    throw new PaymentApiError(503, 'Razorpay test credentials are not configured on the Node backend.', 'razorpay-not-configured');
+  if (!keyId || !keySecret || !isRazorpayKeyId(keyId)) {
+    throw new PaymentApiError(503, 'Razorpay credentials are not configured on the Node backend.', 'razorpay-not-configured');
   }
   return { keyId, keySecret };
+}
+
+function isRazorpayKeyId(keyId) {
+  return /^rzp_(test|live)_[A-Za-z0-9]+$/.test(keyId);
 }
 
 function validGigId(value) {
@@ -129,7 +133,7 @@ async function razorpayRequest(pathname, credentials, method = 'GET', body) {
   const data = await response.json().catch(() => null);
   if (!response.ok) {
     console.error('Razorpay request failed', { pathname, status: response.status, providerCode: data?.error?.code });
-    throw new PaymentApiError(502, 'Razorpay could not process this request. Check the server-side test credentials and try again.', 'razorpay-request-failed');
+    throw new PaymentApiError(502, 'Razorpay could not process this request. Check the server-side Razorpay credentials and try again.', 'razorpay-request-failed');
   }
   return data;
 }
@@ -312,4 +316,4 @@ async function handlePaymentRoutes(req, res, pathname) {
   }
 }
 
-module.exports = { handlePaymentRoutes, paymentSignatureValid, webhookSignatureValid };
+module.exports = { handlePaymentRoutes, isRazorpayKeyId, paymentSignatureValid, webhookSignatureValid };

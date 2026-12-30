@@ -26,6 +26,9 @@ type VerifyPaymentRequest = {
   razorpay_signature: string;
 };
 
+const PAYMENT_REQUEST_TIMEOUT_MS = 120_000;
+const ORDER_CREATION_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 8_000];
+
 export function getFirebaseServices() {
   const app = getFirebaseApp();
   if (!app) throw new Error('Firebase is not configured.');
@@ -301,7 +304,17 @@ export async function fetchGigPaymentStatus(gigId: string): Promise<GigPaymentSt
 
 export async function createGigPaymentOrder(gigId: string) {
   validateGigId(gigId);
-  return paymentApiRequest<CreateOrderResponse>('/payments/create-order', 'POST', { gigId });
+  const createOrder = async (attempt = 0): Promise<CreateOrderResponse> => {
+    try {
+      return await paymentApiRequest<CreateOrderResponse>('/payments/create-order', 'POST', { gigId });
+    } catch (error) {
+      const code = (error as { code?: unknown } | null)?.code;
+      if (code !== 'order-in-progress' || attempt >= ORDER_CREATION_RETRY_DELAYS_MS.length) throw error;
+      await new Promise((resolve) => setTimeout(resolve, ORDER_CREATION_RETRY_DELAYS_MS[attempt]));
+      return createOrder(attempt + 1);
+    }
+  };
+  return createOrder();
 }
 
 export async function verifyGigPayment(params: VerifyPaymentRequest) {
@@ -314,14 +327,35 @@ async function paymentApiRequest<T>(path: string, method: 'GET' | 'POST', body?:
   const user = getAuth(app).currentUser;
   if (!user) throw new Error('Sign in with Firebase before using payments.');
   const token = await user.getIdToken();
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    method,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
+  const controller = new AbortController();
+  let timedOut = false;
+  const timeout = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, PAYMENT_REQUEST_TIMEOUT_MS);
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      signal: controller.signal,
+    });
+  } catch (cause) {
+    const requestTimedOut = timedOut || (cause instanceof Error && cause.name === 'AbortError');
+    const error = new Error(
+      requestTimedOut
+        ? `The payment server did not respond in time: ${API_BASE_URL}${path}`
+        : `Unable to reach ${API_BASE_URL}${path}: ${cause instanceof Error ? cause.message : 'network request failed'}`,
+    ) as Error & { code?: string };
+    error.code = requestTimedOut ? 'payment-api-timeout' : 'payment-api-unreachable';
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
   const payload = await response.json().catch(() => null) as {
     success?: boolean;
     data?: T;

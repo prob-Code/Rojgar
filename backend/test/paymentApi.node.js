@@ -1,7 +1,14 @@
 const assert = require('node:assert/strict');
 const { createHmac } = require('node:crypto');
 const test = require('node:test');
-const { paymentSignatureValid, webhookSignatureValid } = require('../paymentApi');
+const { isRazorpayKeyId, paymentSignatureValid, webhookSignatureValid } = require('../paymentApi');
+
+test('Node payment API accepts both Razorpay test and live key IDs', () => {
+  assert.equal(isRazorpayKeyId('rzp_test_publicKey123'), true);
+  assert.equal(isRazorpayKeyId('rzp_live_publicKey123'), true);
+  assert.equal(isRazorpayKeyId('rzp_other_publicKey123'), false);
+  assert.equal(isRazorpayKeyId('rzp_live_'), false);
+});
 
 test('Node payment API verifies Razorpay checkout signatures', () => {
   const orderId = 'order_test123';

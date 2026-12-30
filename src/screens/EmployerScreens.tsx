@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Constants from 'expo-constants';
-import { Platform } from 'react-native';
+import { NativeModules, Platform, TurboModuleRegistry } from 'react-native';
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { ClipboardList, House, MapPin, RefreshCw, UserRound } from 'lucide-react-native';
@@ -153,6 +153,14 @@ function CustomerRequestsScreen() {
       Alert.alert(t('customer.paymentFailed'), t('customer.paymentMobileOnly'));
       return;
     }
+    const checkoutModule = NativeModules.RNRazorpayCheckout || TurboModuleRegistry.get('RNRazorpayCheckout');
+    const eventModule = Platform.OS === 'ios'
+      ? (NativeModules.RazorpayEventEmitter || TurboModuleRegistry.get('RazorpayEventEmitter'))
+      : true;
+    if (!checkoutModule || !eventModule) {
+      Alert.alert(t('customer.paymentFailed'), t('customer.paymentBuildRequired'));
+      return;
+    }
     setPayingGigId(gig.id);
     try {
       const order = await createGigPaymentOrder(gig.id);
@@ -186,14 +194,28 @@ function CustomerRequestsScreen() {
       const errorCode = String(paymentError.code ?? '');
       const details = errorCode === 'functions/not-found' || errorCode === 'not-found'
         ? t('customer.paymentBackendUnavailable')
+        : errorCode === 'payment-api-unreachable'
+          ? t('customer.paymentServerUnreachable')
+        : errorCode === 'payment-api-timeout'
+          ? t('customer.paymentServerTimeout')
+        : errorCode === 'order-in-progress'
+          ? t('customer.paymentOrderProcessing')
+        : /RNRazorpayCheckout|RazorpayEventEmitter|native module/i.test(String(paymentError.message ?? ''))
+          ? t('customer.paymentBuildRequired')
         : errorCode === 'functions/failed-precondition' || errorCode === 'razorpay-not-configured'
           ? t('customer.paymentSetupRequired')
           : errorCode === 'functions/unauthenticated'
             ? t('customer.paymentSignInRequired')
             : String(paymentError.description ?? paymentError.message ?? '');
+      const connectionDiagnostic = errorCode === 'payment-api-unreachable' || errorCode === 'payment-api-timeout'
+        ? String(paymentError.message ?? '')
+        : '';
       const cancelled = String(paymentError.code) === '0' || /cancel/i.test(details);
       console.error('Unable to complete gig payment', error);
-      Alert.alert(t(cancelled ? 'customer.paymentCancelled' : 'customer.paymentFailed'), cancelled ? undefined : details || undefined);
+      Alert.alert(
+        t(cancelled ? 'customer.paymentCancelled' : 'customer.paymentFailed'),
+        cancelled ? undefined : [details, connectionDiagnostic].filter(Boolean).join('\n\n') || undefined,
+      );
     } finally {
       setPayingGigId(null);
     }

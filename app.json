@@ -31,7 +31,15 @@
           "locationWhenInUsePermission": "Rojgar Satthii uses your location to show nearby gigs and share your location while you travel to an accepted task."
         }
       ],
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "kotlinVersion": "2.4.0"
+          }
+        }
+      ]
     ],
     "extra": {
       "eas": {

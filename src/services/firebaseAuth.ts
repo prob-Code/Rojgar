@@ -30,16 +30,22 @@ const isConfigured = Boolean(firebaseConfig?.apiKey && firebaseConfig.appId && f
 function createAuth() {
   if (!isConfigured || !firebaseConfig) return null;
 
-  const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
   try {
-    return initializeAuth(app, {
-      persistence: getReactNativePersistence(AsyncStorage),
-    });
-  } catch (error) {
-    if (error instanceof FirebaseError && error.code === 'auth/already-initialized') {
+    const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+    try {
+      return initializeAuth(app, {
+        persistence: getReactNativePersistence(AsyncStorage),
+      });
+    } catch (error) {
+      if (error instanceof FirebaseError && error.code === 'auth/already-initialized') {
+        return getAuth(app);
+      }
+      console.warn('Firebase initializeAuth failed, falling back to getAuth:', error);
       return getAuth(app);
     }
-    throw error;
+  } catch (error) {
+    console.warn('Unable to initialize Firebase Auth at startup:', error);
+    return null;
   }
 }
 
@@ -68,7 +74,7 @@ export async function signInWithGoogle() {
 
   if (
     Constants.appOwnership === 'expo'
-    || Constants.expoVersion !== null
+    || Boolean(Constants.expoVersion)
     || !TurboModuleRegistry.get('RNGoogleSignin')
   ) {
     throw new GoogleSignInDevelopmentBuildError('Google sign-in requires an installed development build.');

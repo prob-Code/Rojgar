@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import Constants from 'expo-constants';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, UIManager, View } from 'react-native';
 import { Clock3, House, MapPin, Sparkles, UserRound } from 'lucide-react-native';
 import type { Region } from 'react-native-maps';
@@ -113,6 +114,9 @@ export function LiveGigMap({
 
   const mapsModule = useMemo(() => {
     if (Platform.OS === 'web') return null;
+    if (Platform.OS === 'android' && Constants.expoConfig?.extra?.googleMapsAndroidConfigured !== true) {
+      return null;
+    }
     const hasNativeMap = Boolean(
       UIManager.hasViewManagerConfig?.('RNMapsMapView')
       || UIManager.hasViewManagerConfig?.('AIRMap'),

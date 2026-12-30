@@ -25,6 +25,19 @@ test('payment HTTP routes reject requests without Firebase authentication', { ti
   });
   assert.equal(order.status, 401);
   assert.equal((await order.json()).error.code, 'unauthenticated');
+  assert.equal(order.headers.get('access-control-allow-origin'), '*');
+
+  const preflight = await fetch(`${base}/create-order`, {
+    method: 'OPTIONS',
+    headers: {
+      Origin: 'https://app.example',
+      'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Headers': 'authorization,content-type',
+    },
+  });
+  assert.equal(preflight.status, 204);
+  assert.match(preflight.headers.get('access-control-allow-methods'), /POST/);
+  assert.match(preflight.headers.get('access-control-allow-headers'), /Authorization/i);
 
   const verify = await fetch(`${base}/verify`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gigId: 'gig-test' }),

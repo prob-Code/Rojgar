@@ -44,7 +44,9 @@ export type ApiWorkRequest = {
 const TOKEN_STORAGE_KEY = 'rojgar_saathi_auth_token_v1';
 
 function resolveApiBaseUrl(): string {
-  const explicit = process.env.EXPO_PUBLIC_API_URL?.trim();
+  const runtimeApiUrl = Constants.expoConfig?.extra?.apiBaseUrl;
+  const explicit = (typeof runtimeApiUrl === 'string' ? runtimeApiUrl.trim() : '')
+    || process.env.EXPO_PUBLIC_API_URL?.trim();
   if (explicit) {
     return explicit.replace(/\/+$/, '');
   }
