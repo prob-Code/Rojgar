@@ -207,7 +207,26 @@ async function createOrder(req, res) {
     }
     const orderData = { status: 'pending', orderId: order.id, amountPaise, currency: 'INR', createdAt: Date.now() };
     const savedOrder = await paymentRef.transaction((current) => current?.status === 'creating' && current.requestId === requestId ? orderData : undefined);
-    if (!savedOrder.committed) throw new PaymentApiError(409, 'The order state changed before it could be saved. Retry payment.', 'order-save-conflict');
+    if (!savedOrder.committed) {
+      const current = savedOrder.snapshot.val();
+      console.error('Razorpay order reservation changed before save', {
+        gigId,
+        currentStatus: current?.status ?? 'missing',
+        currentOrderPresent: typeof current?.orderId === 'string',
+        requestStillOwnsReservation: current?.status === 'creating' && current.requestId === requestId,
+      });
+
+      // A concurrent request may have already saved the shared pending order.
+      // Return that order instead of leaving the customer stuck on a conflict.
+      if (current?.status === 'pending' && current.orderId && current.amountPaise === amountPaise) {
+        const createdAt = current.createdAt || Date.now();
+        await firebaseServices().database.ref(`razorpayOrders/${current.orderId}`).set({ gigId, customerUid: uid, amountPaise, createdAt });
+        return send(res, 200, { keyId: credentials.keyId, orderId: current.orderId, amount: amountPaise, currency: current.currency || 'INR', gigId });
+      }
+      if (current?.status === 'paid') throw new PaymentApiError(409, 'This gig has already been paid.', 'already-paid');
+      if (current?.status === 'creating') throw new PaymentApiError(409, 'A payment order is already being created. Retry shortly.', 'order-in-progress');
+      throw new PaymentApiError(409, 'The payment order could not be saved. Check the payment status before retrying.', 'order-save-conflict');
+    }
     await firebaseServices().database.ref(`razorpayOrders/${order.id}`).set({ gigId, customerUid: uid, amountPaise, createdAt: orderData.createdAt });
     return send(res, 201, { keyId: credentials.keyId, orderId: order.id, amount: amountPaise, currency: 'INR', gigId });
   } catch (error) {
