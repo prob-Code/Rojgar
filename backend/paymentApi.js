@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHmac, randomUUID, timingSafeEqual } = require('node:crypto');
-const { applicationDefault, getApps, initializeApp } = require('firebase-admin/app');
+const { applicationDefault, cert, getApps, initializeApp } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
 const { getDatabase } = require('firebase-admin/database');
 
@@ -32,10 +32,16 @@ function firebaseServices() {
   if (!adminReady) {
     if (getApps().length === 0) {
       try {
-        initializeApp({ projectId, databaseURL, credential: applicationDefault() });
+        let credential = applicationDefault();
+        const serviceAccountJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
+        if (serviceAccountJson) {
+          const serviceAccount = JSON.parse(serviceAccountJson);
+          credential = cert({ ...serviceAccount, projectId: serviceAccount.project_id || projectId });
+        }
+        initializeApp({ projectId, databaseURL, credential });
       } catch (error) {
         console.error('Unable to initialize Firebase Admin for payment routes', error);
-        throw new PaymentApiError(503, 'Firebase Admin credentials are not configured for the Node backend.', 'firebase-admin-credentials-missing');
+        throw new PaymentApiError(503, 'Firebase Admin credentials are not configured correctly for the Node backend.', 'firebase-admin-credentials-missing');
       }
     }
     adminReady = true;

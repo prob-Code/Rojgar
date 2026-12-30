@@ -28,6 +28,7 @@ type VerifyPaymentRequest = {
 
 const PAYMENT_REQUEST_TIMEOUT_MS = 120_000;
 const ORDER_CREATION_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 8_000];
+const ORDER_NETWORK_RETRY_DELAYS_MS = [1_500, 3_000, 6_000];
 
 export function getFirebaseServices() {
   const app = getFirebaseApp();
@@ -304,14 +305,22 @@ export async function fetchGigPaymentStatus(gigId: string): Promise<GigPaymentSt
 
 export async function createGigPaymentOrder(gigId: string) {
   validateGigId(gigId);
-  const createOrder = async (attempt = 0): Promise<CreateOrderResponse> => {
+  const createOrder = async (attempt = 0, networkAttempt = 0): Promise<CreateOrderResponse> => {
     try {
       return await paymentApiRequest<CreateOrderResponse>('/payments/create-order', 'POST', { gigId });
     } catch (error) {
-      const code = (error as { code?: unknown } | null)?.code;
-      if (code !== 'order-in-progress' || attempt >= ORDER_CREATION_RETRY_DELAYS_MS.length) throw error;
-      await new Promise((resolve) => setTimeout(resolve, ORDER_CREATION_RETRY_DELAYS_MS[attempt]));
-      return createOrder(attempt + 1);
+      const code = String((error as { code?: unknown } | null)?.code ?? '');
+      if (code === 'order-in-progress' && attempt < ORDER_CREATION_RETRY_DELAYS_MS.length) {
+        await new Promise((resolve) => setTimeout(resolve, ORDER_CREATION_RETRY_DELAYS_MS[attempt]));
+        return createOrder(attempt + 1, networkAttempt);
+      }
+      // A native fetch can be cancelled after the server has already saved the order.
+      // Repeating the same gig request is safe: the backend returns its pending order.
+      if (code === 'payment-api-unreachable' && networkAttempt < ORDER_NETWORK_RETRY_DELAYS_MS.length) {
+        await new Promise((resolve) => setTimeout(resolve, ORDER_NETWORK_RETRY_DELAYS_MS[networkAttempt]));
+        return createOrder(attempt, networkAttempt + 1);
+      }
+      throw error;
     }
   };
   return createOrder();
@@ -345,11 +354,12 @@ async function paymentApiRequest<T>(path: string, method: 'GET' | 'POST', body?:
       signal: controller.signal,
     });
   } catch (cause) {
-    const requestTimedOut = timedOut || (cause instanceof Error && cause.name === 'AbortError');
+    const causeMessage = cause instanceof Error ? cause.message : String(cause ?? 'network request failed');
+    const requestTimedOut = timedOut || /timed? ?out/i.test(causeMessage);
     const error = new Error(
       requestTimedOut
-        ? `The payment server did not respond in time: ${API_BASE_URL}${path}`
-        : `Unable to reach ${API_BASE_URL}${path}: ${cause instanceof Error ? cause.message : 'network request failed'}`,
+        ? `The payment server did not respond in time: ${API_BASE_URL}${path}. Check payment status before retrying.`
+        : `Unable to reach ${API_BASE_URL}${path}: ${causeMessage}`,
     ) as Error & { code?: string };
     error.code = requestTimedOut ? 'payment-api-timeout' : 'payment-api-unreachable';
     throw error;
