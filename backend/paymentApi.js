@@ -233,11 +233,22 @@ async function createOrder(req, res) {
           gigId,
           committed: recovered.committed,
           recoveredStatus: recoveredPayment?.status ?? 'missing',
+          recoveryStillOwnedByRequest: recoveredPayment?.status === 'creating' && recoveredPayment.requestId === requestId,
           recoveredOrderMatches: recoveredPayment?.orderId === order.id,
         });
         if (recovered.committed && recoveredPayment?.status === 'pending' && recoveredPayment.orderId === order.id) {
           await firebaseServices().database.ref(`razorpayOrders/${order.id}`).set({ gigId, customerUid: uid, amountPaise, createdAt: orderData.createdAt });
           return send(res, 201, { keyId: credentials.keyId, orderId: order.id, amount: amountPaise, currency: 'INR', gigId });
+        }
+        if (recoveredPayment?.status === 'creating' && recoveredPayment.requestId === requestId) {
+          const retriedSave = await paymentRef.transaction((value) =>
+            value?.status === 'creating' && value.requestId === requestId ? orderData : undefined);
+          const retriedPayment = retriedSave.snapshot.val();
+          if (retriedSave.committed && retriedPayment?.status === 'pending' && retriedPayment.orderId === order.id) {
+            await firebaseServices().database.ref(`razorpayOrders/${order.id}`).set({ gigId, customerUid: uid, amountPaise, createdAt: orderData.createdAt });
+            return send(res, 201, { keyId: credentials.keyId, orderId: order.id, amount: amountPaise, currency: 'INR', gigId });
+          }
+          current = retriedPayment;
         }
         if (recoveredPayment?.status === 'pending' && recoveredPayment.orderId && recoveredPayment.amountPaise === amountPaise) {
           const createdAt = recoveredPayment.createdAt || Date.now();
