@@ -208,7 +208,7 @@ async function createOrder(req, res) {
     const orderData = { status: 'pending', orderId: order.id, amountPaise, currency: 'INR', createdAt: Date.now() };
     const savedOrder = await paymentRef.transaction((current) => current?.status === 'creating' && current.requestId === requestId ? orderData : undefined);
     if (!savedOrder.committed) {
-      const current = savedOrder.snapshot.val();
+      let current = savedOrder.snapshot.val();
       console.error('Razorpay order reservation changed before save', {
         gigId,
         currentStatus: current?.status ?? 'missing',
@@ -228,6 +228,7 @@ async function createOrder(req, res) {
         // The compare-and-set ensures concurrent callers still converge on one order.
         const recovered = await paymentRef.transaction((value) => value == null ? orderData : undefined);
         const recoveredPayment = recovered.snapshot.val();
+        current = recoveredPayment;
         console.info('Razorpay missing reservation recovery result', {
           gigId,
           committed: recovered.committed,
