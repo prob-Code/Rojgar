@@ -228,6 +228,12 @@ async function createOrder(req, res) {
         // The compare-and-set ensures concurrent callers still converge on one order.
         const recovered = await paymentRef.transaction((value) => value == null ? orderData : undefined);
         const recoveredPayment = recovered.snapshot.val();
+        console.info('Razorpay missing reservation recovery result', {
+          gigId,
+          committed: recovered.committed,
+          recoveredStatus: recoveredPayment?.status ?? 'missing',
+          recoveredOrderMatches: recoveredPayment?.orderId === order.id,
+        });
         if (recovered.committed && recoveredPayment?.status === 'pending' && recoveredPayment.orderId === order.id) {
           await firebaseServices().database.ref(`razorpayOrders/${order.id}`).set({ gigId, customerUid: uid, amountPaise, createdAt: orderData.createdAt });
           return send(res, 201, { keyId: credentials.keyId, orderId: order.id, amount: amountPaise, currency: 'INR', gigId });
