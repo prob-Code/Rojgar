@@ -69,6 +69,19 @@ async function tx(fn) {
 }
 
 async function migrate() {
+  // Two API copies start together behind the load balancer: serialize
+  // migrations with a Postgres advisory lock so they cannot race.
+  const lockClient = await pool.connect();
+  try {
+    await lockClient.query('SELECT pg_advisory_lock(727272)');
+    await migrateLocked();
+  } finally {
+    await lockClient.query('SELECT pg_advisory_unlock(727272)').catch(() => {});
+    lockClient.release();
+  }
+}
+
+async function migrateLocked() {
   await pool.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
     name TEXT PRIMARY KEY,
     applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
