@@ -1,9 +1,13 @@
 # Rojgar Satthii on a small Google Cloud free VM (e2-micro, 1 GB RAM).
 #
-#   App -> Caddy (load balancer, :80) -> api1 + api2 (stateless)
-#                                     -> worker
+#   App -> Caddy (load balancer, :80/:443) -> api1 + api2 (stateless)
+#                                          -> worker
 #   Database = Neon Postgres (external), Redis = Upstash (external).
 #   No local Postgres/Redis containers: 1 GB RAM cannot hold them safely.
+#
+# HTTPS: set API_DOMAIN=<sub>.duckdns.org in .env and Caddy serves that
+# domain with automatic Let's Encrypt HTTPS (see docs/gcp-https-duckdns.md).
+# Without API_DOMAIN it falls back to plain HTTP on :80 by IP.
 #
 # Setup: see docs/gcp-free-vm.md. Fill .env, then:
 #   docker compose -f docker-compose.gcp.yml up -d --build
@@ -18,8 +22,14 @@ services:
     image: caddy:2-alpine
     restart: unless-stopped
     mem_limit: 64m
+    environment:
+      # DuckDNS subdomain for automatic HTTPS; ":80" fallback keeps
+      # plain HTTP by IP working until API_DOMAIN is set in .env.
+      API_DOMAIN: ${API_DOMAIN:-:80}
     ports:
       - "80:80"
+      - "443:443"
+      - "443:443/udp"
     volumes:
       - ./deploy/Caddyfile.gcp:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
@@ -30,7 +40,10 @@ services:
       api2:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/api/health/live || exit 1"]
+      # HTTP works in :80 fallback mode; in HTTPS mode port 80 redirects,
+      # so fall back to HTTPS on loopback (cert is for the domain, hence
+      # --no-check-certificate for this local probe only).
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/api/health/live || wget -q --no-check-certificate -O- https://127.0.0.1/api/health/live || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 5

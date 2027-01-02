@@ -113,7 +113,8 @@ In the app root `.env` on your laptop (not backend, not Render):
 EXPO_PUBLIC_API_URL=http://<VM_EXTERNAL_IP>/api
 ```
 
-Then `npx expo start -c`. Note: plain HTTP by IP is for testing. For public
-launch use a domain + HTTPS (Cloudflare in front, or Caddy automatic HTTPS
-with `deploy/Caddyfile`), and move to the Oracle Mumbai VM when capacity
+Then `npx expo start -c`. Note: plain HTTP by IP is for testing. For a real
+HTTPS address use the free DuckDNS subdomain flow in
+`docs/gcp-https-duckdns.md` (reserve static IP, set `API_DOMAIN` in `.env`,
+Caddy automatic HTTPS), and move to the Oracle Mumbai VM when capacity
 opens, where Postgres primary + read replica run locally.

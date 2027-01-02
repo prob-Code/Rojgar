@@ -1,8 +1,17 @@
-# Caddy load balancer for the GCP free VM before a domain exists.
-# Plain HTTP on port 80 by IP: http://<VM_EXTERNAL_IP>/api/health/ready
-# When a domain is ready, switch to deploy/Caddyfile (HTTPS automatic)
-# or point Cloudflare at this VM and keep origin HTTP only behind it.
-:80 {
+# Caddy load balancer for the GCP free VM.
+#
+# With API_DOMAIN set in .env (e.g. rojgar.duckdns.org), Caddy serves
+# that domain and gets a free Let's Encrypt HTTPS certificate
+# automatically: https://<sub>.duckdns.org/api/health/ready
+# HTTP requests redirect to HTTPS. Ports 80 and 443 must both be open
+# (allow HTTP + HTTPS firewall rules on the VM) for certificate issue.
+#
+# Without API_DOMAIN, docker-compose.gcp.yml passes ":80" as the
+# fallback value, so plain HTTP by IP keeps working:
+# http://<VM_EXTERNAL_IP>/api/health/ready
+# Set API_DOMAIN in .env BEFORE `git pull` + compose up if you want
+# HTTPS on the first start with this file; see docs/gcp-https-duckdns.md.
+{$API_DOMAIN} {
 	encode gzip
 	reverse_proxy api1:3001 api2:3001 {
 		lb_policy round_robin
