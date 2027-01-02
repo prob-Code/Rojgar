@@ -1,18 +1,47 @@
 import React from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleProp, StyleSheet, Text, TextInput, TextInputProps, View, ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleProp, StyleSheet, Text, TextInput, TextInputProps, View, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MapPin } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { colors, spacing } from '../theme';
 import { useAppState } from '../state/AppContext';
 
-export function Page({ children, contentStyle }: { children: React.ReactNode; contentStyle?: StyleProp<ViewStyle> }) {
+export function Page({ children, contentStyle, refreshing, onRefresh }: { children: React.ReactNode; contentStyle?: StyleProp<ViewStyle>; refreshing?: boolean; onRefresh?: () => void }) {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.page, contentStyle]}>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[styles.page, contentStyle]}
+        refreshControl={onRefresh ? <RefreshControl refreshing={Boolean(refreshing)} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} /> : undefined}
+      >
         {children}
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+// Lightweight shimmer-free skeleton placeholders shown while the first
+// feed load is in flight, instead of a blank screen or spinner.
+export function SkeletonCards({ count = 3 }: { count?: number }) {
+  return (
+    <View style={{ gap: spacing.lg }} accessibilityLabel="Loading">
+      {Array.from({ length: count }).map((_, index) => (
+        <View key={index} style={styles.skeletonCard}>
+          <View style={[styles.skeletonBar, { width: '55%' }]} />
+          <View style={[styles.skeletonBar, { width: '85%' }]} />
+          <View style={[styles.skeletonBar, { width: '40%' }]} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export function StatusBanner({ message, tone = 'info' }: { message: string; tone?: 'info' | 'success' | 'error' }) {
+  return (
+    <View style={[styles.statusBanner, tone === 'success' && styles.statusBannerSuccess, tone === 'error' && styles.statusBannerError]}>
+      <Text style={styles.statusBannerText}>{message}</Text>
+    </View>
   );
 }
 
@@ -181,4 +210,10 @@ const styles = StyleSheet.create({
   emptyDetail: { color: colors.secondary, fontSize: 13, textAlign: 'center', lineHeight: 20 },
   toast: { backgroundColor: colors.ink, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 12 },
   toastText: { color: '#fff', fontSize: 13, fontWeight: '600' },
-});
+  skeletonCard: { backgroundColor: colors.surface, borderRadius: 18, borderWidth: 1, borderColor: colors.border, padding: spacing.lg, gap: 10 },
+  skeletonBar: { height: 14, borderRadius: 7, backgroundColor: colors.disabled },
+  statusBanner: { borderRadius: 14, padding: spacing.md, backgroundColor: colors.accent, borderWidth: 1, borderColor: colors.border },
+  statusBannerSuccess: { backgroundColor: '#E7F6EE' },
+  statusBannerError: { backgroundColor: '#FDECEC' },
+  statusBannerText: { color: colors.ink, fontSize: 13, lineHeight: 18, fontWeight: '600' },
+});

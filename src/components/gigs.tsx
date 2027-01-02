@@ -19,7 +19,7 @@ const categoryTranslation: Record<Gig['category'], string> = {
   other: 'gig.category.other',
 };
 
-export function GigCard({
+export const GigCard = React.memo(function GigCard({
   gig,
   distanceKm,
   matchScore,
@@ -74,7 +74,7 @@ export function GigCard({
       </View>
     </Card>
   );
-}
+});
 
 class MapErrorBoundary extends React.Component<{ children: React.ReactNode; fallback: React.ReactNode }, { hasError: boolean }> {
   state = { hasError: false };
@@ -292,29 +292,29 @@ const styles = StyleSheet.create({
   gigTitleArea: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
   gigIcon: { width: 42, height: 42, backgroundColor: colors.accent, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   gigTitle: { color: colors.ink, fontWeight: '700', fontSize: 14 },
-  customerText: { color: colors.secondary, fontSize: 11 },
+  customerText: { color: colors.secondaryText, fontSize: 12 },
   saveLabel: { color: colors.primary, fontSize: 23, paddingHorizontal: 3 },
   gigMeta: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
   metaItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  metaText: { color: colors.secondary, fontSize: 11 },
+  metaText: { color: colors.secondaryText, fontSize: 12 },
   payRow: { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   payout: { color: colors.ink, fontSize: 20, fontWeight: '800' },
-  fixedText: { color: colors.secondary, fontSize: 11, fontWeight: '500' },
-  timeText: { color: colors.secondary, fontSize: 10, marginTop: 3 },
+  fixedText: { color: colors.secondaryText, fontSize: 12, fontWeight: '500' },
+  timeText: { color: colors.secondaryText, fontSize: 12, marginTop: 3 },
   matchRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
-  matchText: { color: colors.primaryDark, fontSize: 10, fontWeight: '600' },
+  matchText: { color: colors.primaryDark, fontSize: 12, fontWeight: '600' },
   mapContainer: { height: 350, overflow: 'hidden', borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: '#eef3ef' },
   map: { flex: 1 },
   mapPlaceholder: { height: 350, padding: 20, gap: 8, overflow: 'hidden', borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: '#eef3ef', alignItems: 'center', justifyContent: 'center' },
   mapPlaceholderIcon: { width: 48, height: 48, borderRadius: 16, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   mapPlaceholderText: { color: colors.ink, fontSize: 15, fontWeight: '700', textAlign: 'center' },
-  mapPlaceholderSub: { color: colors.secondary, fontSize: 12, textAlign: 'center' },
+  mapPlaceholderSub: { color: colors.secondaryText, fontSize: 12, textAlign: 'center' },
   taskMarker: { width: 36, height: 36, borderRadius: 18, borderWidth: 3, borderColor: '#FFFFFF', backgroundColor: colors.primaryDark, alignItems: 'center', justifyContent: 'center', elevation: 5 },
   workerMarker: { width: 40, height: 40, borderRadius: 20, borderWidth: 3, borderColor: '#FFFFFF', backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', elevation: 6 },
   distanceCard: { position: 'absolute', top: 12, left: 12, right: 12, minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 14, backgroundColor: '#FFFFFFF2', elevation: 4 },
   distanceIcon: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   distanceTitle: { color: colors.ink, fontSize: 12, fontWeight: '700' },
-  distanceText: { color: colors.secondary, fontSize: 11 },
+  distanceText: { color: colors.secondaryText, fontSize: 12 },
   loadingOverlay: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF99' },
   locationStatus: { flexDirection: 'row', gap: 10, alignItems: 'center' },
   liveStatus: { backgroundColor: '#F3FBF7' },
@@ -322,5 +322,5 @@ const styles = StyleSheet.create({
   liveDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.success },
   pausedDot: { backgroundColor: colors.warning },
   statusTitle: { color: colors.ink, fontSize: 12, fontWeight: '700' },
-  statusDescription: { fontSize: 11, lineHeight: 16 },
+  statusDescription: { fontSize: 12, lineHeight: 16 },
 });

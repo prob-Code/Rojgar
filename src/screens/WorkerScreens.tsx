@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { createBottomTabNavigator, BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { Bell, BriefcaseBusiness, Clock3, Heart, House, MapPin, RefreshCw, Search, Sparkles, UserRound, Wrench } from 'lucide-react-native';
 import { NativeStackScreenProps, NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next';
 import * as Location from 'expo-location';
 import { Gig, JobListing } from '../locales/data/gigs';
 import { GigCard, LiveGigMap } from '../components/gigs';
-import { Badge, BodyText, Card, EmptyState, Heading, Page, PrimaryButton, SectionTitle } from '../components/ui';
+import { Badge, BodyText, Card, EmptyState, Heading, Page, PrimaryButton, SectionTitle, SkeletonCards } from '../components/ui';
 import { RootStackParamList } from '../../App';
 import { useAppState } from '../state/AppContext';
 import { recommendGigs } from '../services/recommendations';
@@ -203,7 +203,18 @@ function NearbyGigsScreen({ navigation }: NearbyProps) {
   };
 
   return (
-    <Page contentStyle={styles.homePage}>
+    <FlatList
+      data={filteredGigs}
+      keyExtractor={(gig) => gig.id}
+      showsVerticalScrollIndicator={false}
+      contentContainerStyle={[styles.feedContent, styles.homePage]}
+      refreshControl={<RefreshControl refreshing={isSyncing} onRefresh={() => { void refreshData(); }} tintColor={colors.primary} colors={[colors.primary]} />}
+      initialNumToRender={6}
+      maxToRenderPerBatch={6}
+      windowSize={7}
+      removeClippedSubviews
+      ListHeaderComponent={(
+        <>
       <View style={styles.topHeader}>
         <View style={{ flex: 1 }}>
           <Text style={styles.eyebrow}>{currentUser?.fullName ? `NAMASTE, ${currentUser.fullName.toUpperCase()}` : t('gig.locationArea')}</Text>
@@ -242,9 +253,10 @@ function NearbyGigsScreen({ navigation }: NearbyProps) {
         <View style={{ flex: 1 }}><SectionTitle title={t('gig.recommendedNearby')} /><Text style={styles.recommendSub}>{t('gig.recommendationExplained')}</Text></View>
         <View style={styles.aiPill}><Sparkles size={12} color={colors.primary} /><Text style={styles.aiPillText}>AI</Text></View>
       </View>
-      {filteredGigs.length ? filteredGigs.map((gig) => (
+        </>
+      )}
+      renderItem={({ item: gig }) => (
         <GigCard
-          key={gig.id}
           gig={gig}
           ownTask={gig.customerUid === firebaseUid || gig.employerUserId === currentUser?._id}
           distanceKm={gig.distanceFromWorkerKm}
@@ -255,8 +267,10 @@ function NearbyGigsScreen({ navigation }: NearbyProps) {
           onAccept={() => rootNavigation.navigate('GigDetails', { gigId: gig.id })}
           onOpen={() => rootNavigation.navigate('GigDetails', { gigId: gig.id })}
         />
-      )) : <EmptyState title={t('gig.noNearby')} detail={t('gig.tryAnotherSkill')} />}
-
+      )}
+      ListEmptyComponent={isSyncing ? <SkeletonCards /> : <EmptyState title={t('gig.noNearby')} detail={t('gig.tryAnotherSkill')} />}
+      ListFooterComponent={(
+        <>
       <View style={styles.recommendHeading}>
         <View style={{ flex: 1 }}>
           <SectionTitle title="Available jobs" />
@@ -280,7 +294,9 @@ function NearbyGigsScreen({ navigation }: NearbyProps) {
       }) : <EmptyState title="No active jobs right now" detail="Check back soon for new openings." />}
 
       <PrimaryButton title={t('gig.openMap')} onPress={() => navigation.navigate('Map')} />
-    </Page>
+        </>
+      )}
+    />
   );
 }
 
@@ -646,6 +662,7 @@ const styles = StyleSheet.create({
   tabBar: { height: 64, paddingTop: 6, paddingBottom: 6, borderTopColor: colors.border, backgroundColor: colors.surface, elevation: 8 },
   tabLabel: { fontSize: 10, fontWeight: '600' },
   homePage: { gap: 14 },
+  feedContent: { padding: 20, paddingBottom: 30 },
   topHeader: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   eyebrow: { color: colors.secondary, fontSize: 11 },
   homeGreeting: { fontSize: 22, marginTop: 2 },

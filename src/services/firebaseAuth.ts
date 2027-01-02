@@ -170,10 +170,10 @@ export async function signOutUser(): Promise<void> {
   if (auth) await signOut(auth);
 }
 
-export async function getFirebaseIdToken(): Promise<string | null> {
+export async function getFirebaseIdToken(forceRefresh = false): Promise<string | null> {
   if (!auth?.currentUser) return null;
   try {
-    return await auth.currentUser.getIdToken();
+    return await auth.currentUser.getIdToken(forceRefresh);
   } catch {
     return null;
   }

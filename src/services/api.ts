@@ -72,6 +72,35 @@ function resolveApiBaseUrl(): string {
 
 export const API_BASE_URL = resolveApiBaseUrl();
 
+let lastWarmUpAt = 0;
+let warmUpInFlight: Promise<boolean> | null = null;
+const WARM_UP_THROTTLE_MS = 4 * 60_000;
+const WARM_UP_TIMEOUT_MS = 75_000;
+
+// Wake a sleeping free-tier API server before the user needs it (payment,
+// sign-in). Non-blocking and throttled; failure is diagnostic only.
+export function warmUpApiServer(options: { force?: boolean } = {}): Promise<boolean> {
+  const now = Date.now();
+  if (warmUpInFlight) return warmUpInFlight;
+  if (!options.force && now - lastWarmUpAt < WARM_UP_THROTTLE_MS) {
+    return Promise.resolve(true);
+  }
+  lastWarmUpAt = now;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), WARM_UP_TIMEOUT_MS);
+  warmUpInFlight = fetch(`${API_BASE_URL}/health`, { method: 'GET', signal: controller.signal })
+    .then((response) => response.ok)
+    .catch((error) => {
+      console.warn('API warm-up did not complete', error);
+      return false;
+    })
+    .finally(() => {
+      clearTimeout(timeout);
+      warmUpInFlight = null;
+    });
+  return warmUpInFlight;
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -92,6 +121,7 @@ export async function setStoredToken(_token: string | null): Promise<void> {
 async function apiRequest<T>(
   path: string,
   options: { method?: string; token?: string | null; body?: unknown } = {},
+  retriedAfterRefresh = false,
 ): Promise<T> {
   const token = options.token !== undefined ? options.token : await getStoredToken();
   const headers: Record<string, string> = {
@@ -101,15 +131,30 @@ async function apiRequest<T>(
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    method: options.method ?? 'GET',
-    headers,
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      method: options.method ?? 'GET',
+      headers,
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    });
+  } catch {
+    throw new ApiError(0, 'Could not reach the server. Check your internet connection and try again.');
+  }
 
   const payload = await response.json().catch(() => null);
   if (!response.ok || !payload?.success) {
-    const message = payload?.error || `${options.method ?? 'GET'} ${path} failed (${response.status})`;
+    // A stale/expired ID token is common right after sign-in or long idle:
+    // force-refresh once and retry instead of showing a raw 401.
+    if (response.status === 401 && options.token === undefined && !retriedAfterRefresh) {
+      const freshToken = await getFirebaseIdToken(true);
+      if (freshToken && freshToken !== token) {
+        return apiRequest<T>(path, { ...options, token: freshToken }, true);
+      }
+    }
+    const message = response.status === 401
+      ? 'Your sign-in session could not be verified. Please sign in again.'
+      : payload?.error || 'Something went wrong. Please try again.';
     throw new ApiError(response.status, message);
   }
   return payload.data as T;
@@ -203,36 +248,38 @@ export async function registerAccount(params: {
   role: 'worker' | 'employer';
   preferredLanguage?: string;
 }) {
-  await createEmailAccount(params.email, params.password);
-  const token = await getFirebaseIdToken();
+  const credential = await createEmailAccount(params.email, params.password);
+  const token = await credential.user.getIdToken();
   await apiRequest<ApiUser>('/users/me', {
     method: 'PATCH',
+    token,
     body: {
       fullName: params.fullName,
       phone: params.phone,
       preferredLanguage: params.preferredLanguage,
     },
   });
-  const switched = await switchUserRole(params.role);
-  return { user: switched.user, token: token ?? '' };
+  const switched = await switchUserRole(params.role, token);
+  return { user: switched.user, token };
 }
 
 export async function loginAccount(params: { email: string; password: string }) {
-  await signInWithEmail(params.email, params.password);
-  const token = await getFirebaseIdToken();
-  const user = await fetchCurrentUser();
-  return { user, token: token ?? '' };
+  const credential = await signInWithEmail(params.email, params.password);
+  const token = await credential.user.getIdToken();
+  const user = await fetchCurrentUser(token);
+  return { user, token };
 }
 
 export async function fetchCurrentUser(token?: string | null) {
   return apiRequest<ApiUser>('/users/me', { token });
 }
 
-export async function switchUserRole(targetRole: 'worker' | 'employer') {
+export async function switchUserRole(targetRole: 'worker' | 'employer', token?: string) {
   return apiRequest<{ user: ApiUser; activeRole: 'worker' | 'employer'; token: string }>(
     '/users/me/switch-role',
     {
       method: 'POST',
+      ...(token ? { token } : {}),
       body: { targetRole },
     },
   );

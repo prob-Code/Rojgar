@@ -347,13 +347,13 @@ export function GigMapScreen({ route, navigation }: Props) {
 const styles = StyleSheet.create({
   page: { gap: 14 },
   headingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  eyebrow: { color: colors.secondary, fontSize: 11 },
+  eyebrow: { color: colors.secondaryText, fontSize: 12 },
   payout: { color: colors.primaryDark, fontSize: 23, fontWeight: '800' },
   taskCard: { gap: 4 },
   taskTitle: { color: colors.ink, fontWeight: '700', fontSize: 14 },
-  workerName: { color: colors.primaryDark, fontSize: 11, fontWeight: '600', marginTop: 3 },
+  workerName: { color: colors.primaryDark, fontSize: 12, fontWeight: '600', marginTop: 3 },
   infoCard: { backgroundColor: colors.accent },
-  infoText: { color: colors.primaryDark, fontSize: 11, lineHeight: 17 },
+  infoText: { color: colors.primaryDark, fontSize: 12, lineHeight: 17 },
   disclaimerCard: { paddingVertical: 5 },
-  disclaimerText: { color: colors.secondary, textAlign: 'center', fontSize: 10, lineHeight: 15 },
+  disclaimerText: { color: colors.secondaryText, textAlign: 'center', fontSize: 12, lineHeight: 15 },
 });

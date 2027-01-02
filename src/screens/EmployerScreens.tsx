@@ -1,14 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Constants from 'expo-constants';
 import { NativeModules, Platform, TurboModuleRegistry } from 'react-native';
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { ClipboardList, House, MapPin, RefreshCw, UserRound } from 'lucide-react-native';
 import { NativeStackScreenProps, NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { RootStackParamList } from '../../App';
-import { Badge, BodyText, Card, EmptyState, Heading, Input, Page, PrimaryButton } from '../components/ui';
+import { Badge, BodyText, Card, EmptyState, Heading, Input, Page, PrimaryButton, SkeletonCards, StatusBanner } from '../components/ui';
+import { warmUpApiServer } from '../services/api';
 import { GigCard, LiveGigMap } from '../components/gigs';
 import { useAppState } from '../state/AppContext';
 import { colors } from '../theme';
@@ -118,7 +119,7 @@ function CustomerHomeScreen() {
 
 function CustomerRequestsScreen() {
   const { t } = useTranslation();
-  const { gigs, jobs, authUid, firebaseUid, currentUser, employerProfile, confirmGigCompletion } = useAppState();
+  const { gigs, jobs, authUid, firebaseUid, currentUser, employerProfile, confirmGigCompletion, isSyncing, refreshData } = useAppState();
   const rootNavigation = useNavigation<RootNavigation>();
   const ownGigs = useMemo(
     () => gigs.filter((gig) => isOwnEmployerGig(gig, authUid, employerProfile?._id, firebaseUid)),
@@ -128,6 +129,12 @@ function CustomerRequestsScreen() {
   const [paymentStatuses, setPaymentStatuses] = useState<Record<string, GigPaymentStatus>>({});
   const [payingGigId, setPayingGigId] = useState<string | null>(null);
   const [confirmingGigId, setConfirmingGigId] = useState<string | null>(null);
+  const [paymentMessage, setPaymentMessage] = useState<{ text: string; tone: 'info' | 'success' | 'error' } | null>(null);
+
+  useEffect(() => {
+    // Wake a sleeping payment server before Pay is tapped.
+    void warmUpApiServer();
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -188,7 +195,7 @@ function CustomerRequestsScreen() {
       const verification = await verifyGigPayment({ gigId: gig.id, ...result });
       if (!verification.paid) throw new Error(t('customer.paymentFailed'));
       setPaymentStatuses((current) => ({ ...current, [gig.id]: 'paid' }));
-      Alert.alert(t('customer.paymentSucceeded'));
+      setPaymentMessage({ text: t('customer.paymentSucceeded'), tone: 'success' });
     } catch (error) {
       const paymentError = error as { code?: unknown; description?: unknown; message?: unknown };
       const errorCode = String(paymentError.code ?? '');
@@ -212,10 +219,12 @@ function CustomerRequestsScreen() {
         : '';
       const cancelled = String(paymentError.code) === '0' || /cancel/i.test(details);
       console.error('Unable to complete gig payment', error);
-      Alert.alert(
-        t(cancelled ? 'customer.paymentCancelled' : 'customer.paymentFailed'),
-        cancelled ? undefined : [details, connectionDiagnostic].filter(Boolean).join('\n\n') || undefined,
-      );
+      // Full technical detail stays in logs; the user sees a human message.
+      void connectionDiagnostic;
+      setPaymentMessage({
+        text: cancelled ? t('customer.paymentCancelled') : details || t('customer.paymentFailed'),
+        tone: cancelled ? 'info' : 'error',
+      });
     } finally {
       setPayingGigId(null);
     }
@@ -235,11 +244,26 @@ function CustomerRequestsScreen() {
   };
 
   return (
-    <Page>
-      <Heading>{t('customer.requestsTitle')}</Heading>
-      <BodyText>{t('customer.requestsSubtitle')}</BodyText>
-      {ownGigs.length ? ownGigs.map((gig) => (
-        <View key={gig.id} style={styles.requestCard}>
+    <FlatList
+      data={ownGigs}
+      keyExtractor={(gig) => gig.id}
+      showsVerticalScrollIndicator={false}
+      contentContainerStyle={styles.feedContent}
+      refreshControl={<RefreshControl refreshing={isSyncing} onRefresh={() => { void refreshData(); void warmUpApiServer({ force: true }); }} tintColor={colors.primary} colors={[colors.primary]} />}
+      initialNumToRender={6}
+      maxToRenderPerBatch={6}
+      windowSize={7}
+      removeClippedSubviews
+      ListHeaderComponent={(
+        <>
+          <Heading>{t('customer.requestsTitle')}</Heading>
+          <BodyText>{t('customer.requestsSubtitle')}</BodyText>
+          {paymentMessage ? <StatusBanner message={paymentMessage.text} tone={paymentMessage.tone} /> : null}
+          {isSyncing && !ownGigs.length ? <SkeletonCards /> : null}
+        </>
+      )}
+      renderItem={({ item: gig }) => (
+        <View style={styles.requestCard}>
           <GigCard gig={gig} onAccept={() => {}} onOpen={() => rootNavigation.navigate('GigDetails', { gigId: gig.id })} />
           <View style={styles.requestFooter}>
             {gig.status === 'open' ? <Badge label={t('customer.waitingForWorker')} tone="amber" /> : gig.status === 'accepted' || gig.status === 'in_progress' ? <>
@@ -261,7 +285,10 @@ function CustomerRequestsScreen() {
             ) : <View style={styles.requestFooter}><Badge label={t('customer.paymentPaid')} />{gig.paymentReference ? <BodyText>Razorpay payment · {gig.paymentReference}</BodyText> : null}<Badge label={t('gig.pendingEarnings')} /></View>}
           </View>
         </View>
-      )) : <EmptyState title={t('customer.noRequests')} detail={t('customer.postFirstTask')} />}
+      )}
+      ListEmptyComponent={!isSyncing ? <EmptyState title={t('customer.noRequests')} detail={t('customer.postFirstTask')} /> : undefined}
+      ListFooterComponent={(
+        <>
       {ownJobs.length ? (
         <>
           <Text style={styles.sectionTitle}>Job openings posted</Text>
@@ -275,7 +302,9 @@ function CustomerRequestsScreen() {
         </>
       ) : null}
       <PrimaryButton title={t('customer.postTask')} onPress={() => rootNavigation.navigate('PostGig')} />
-    </Page>
+        </>
+      )}
+    />
   );
 }
 function CustomerMapTab() {
@@ -437,6 +466,7 @@ export function PostGigScreen({ navigation }: PostGigProps) {
 }
 
 const styles = StyleSheet.create({
+  feedContent: { padding: 20, paddingBottom: 30, gap: 16 },
   tabBar: { height: 64, paddingTop: 6, paddingBottom: 6, borderTopColor: colors.border, backgroundColor: colors.surface, elevation: 8 },
   tabLabel: { fontSize: 10, fontWeight: '600' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10 },

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
@@ -13,6 +13,7 @@ import { GigDetailsScreen, JobDetailsScreen, WorkerTabs } from './src/screens/Wo
 import { EmployerTabs, PostGigScreen } from './src/screens/EmployerScreens';
 import { AssistantScreen } from './src/screens/AssistantScreen';
 import { GigMapScreen } from './src/screens/GigMapScreen';
+import { warmUpApiServer } from './src/services/api';
 
 initializeI18n();
 
@@ -109,6 +110,10 @@ class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, Er
 }
 
 export default function App() {
+  useEffect(() => {
+    // Non-blocking: wake a sleeping API server before the user needs it.
+    void warmUpApiServer();
+  }, []);
   return (
     <SafeAreaProvider>
       <AppErrorBoundary>

@@ -196,6 +196,6 @@ const styles = StyleSheet.create({
   voiceButton: { width: 39, height: 39, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accent },
   sendButton: { width: 39, height: 39, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary },
   disabledButton: { opacity: 0.6 },
-  thinkingText: { color: colors.secondary, fontSize: 12, paddingLeft: 35 },
-  disclaimer: { color: colors.secondary, fontSize: 10, textAlign: 'center' },
+  thinkingText: { color: colors.secondaryText, fontSize: 12, paddingLeft: 35 },
+  disclaimer: { color: colors.secondaryText, fontSize: 12, textAlign: 'center' },
 });

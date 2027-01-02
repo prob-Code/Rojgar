@@ -15,6 +15,24 @@ class AuthError extends Error {
 
 let firebaseAuth = null;
 
+// Accept the service-account JSON as pasted into hosting dashboards:
+// surrounding single/double quotes, escaped newlines in private_key, and
+// base64-encoded JSON are all common paste artefacts.
+function parseServiceAccount(raw) {
+  let text = String(raw || '').trim();
+  if ((text.startsWith('"') && text.endsWith('"')) || (text.startsWith("'") && text.endsWith("'"))) {
+    text = text.slice(1, -1).trim();
+  }
+  if (!text.startsWith('{')) {
+    try { text = Buffer.from(text, 'base64').toString('utf8').trim(); } catch { /* fall through */ }
+  }
+  const parsed = JSON.parse(text);
+  if (typeof parsed.private_key === 'string') {
+    parsed.private_key = parsed.private_key.replace(/\\n/g, '\n');
+  }
+  return parsed;
+}
+
 function getFirebaseAuth() {
   if (firebaseAuth) return firebaseAuth;
   const { applicationDefault, cert, getApps, initializeApp } = require('firebase-admin/app');
@@ -22,7 +40,13 @@ function getFirebaseAuth() {
   if (getApps().length === 0) {
     let credential = applicationDefault();
     if (config.firebaseServiceAccountJson) {
-      const serviceAccount = JSON.parse(config.firebaseServiceAccountJson);
+      let serviceAccount;
+      try {
+        serviceAccount = parseServiceAccount(config.firebaseServiceAccountJson);
+      } catch (error) {
+        console.error('auth config error: FIREBASE_SERVICE_ACCOUNT_JSON is not valid JSON', error.message);
+        throw new AuthError(500, 'Server sign-in is not configured correctly. Please try again later.');
+      }
       credential = cert({
         ...serviceAccount,
         projectId: serviceAccount.project_id || config.firebaseProjectId,
@@ -44,7 +68,10 @@ function getFirebaseMessaging() {
 }
 
 async function verifyToken(token) {
-  if (!token) throw new AuthError(401, 'Sign in to continue.');
+  if (!token) {
+    console.warn('auth failed: reason=no_token');
+    throw new AuthError(401, 'Sign in to continue.');
+  }
   if (config.authMode === 'dev') {
     // dev:<uid>:<email>:<name>
     const parts = token.split(':');
@@ -66,6 +93,13 @@ async function verifyToken(token) {
     };
   } catch (error) {
     if (error instanceof AuthError) throw error;
+    // Reason code only (e.g. auth/id-token-expired, auth/argument-error,
+    // auth/project-not-found). Never log the token itself.
+    console.warn(`auth failed: reason=${error.code || error.message || 'unknown'}`);
+    if (String(error.code || '').startsWith('auth/') && error.code !== 'auth/id-token-expired'
+        && error.code !== 'auth/id-token-revoked' && error.code !== 'auth/argument-error') {
+      throw new AuthError(500, 'Server sign-in is not configured correctly. Please try again later.');
+    }
     throw new AuthError(401, 'Your session is invalid or expired. Sign in again.');
   }
 }

@@ -30,8 +30,8 @@ export const colors = {
   
   // Text colors
   primaryText: '#172B27',
-  secondaryText: '#687571',
-  mutedText: '#8C949E',
+  secondaryText: '#52635C',
+  mutedText: '#66766F',
   inverseText: '#FFFFFF',
   ink: '#172B27',
   
@@ -49,11 +49,11 @@ export const colors = {
   
   // Background elements
   navBackground: '#FFFFFF',
-  tabInactive: '#A0AEC0',
+  tabInactive: '#71837B',
   
   // Feedback
   disabled: '#E2E8F0',
-  muted: '#8C949E',
+  muted: '#66766F',
 };
 
 export const spacing = {
@@ -81,16 +81,18 @@ export const shadows = {
 };
 
 export const typography = {
-  // Font family - Inter, fallback to system sans-serif
+  // System font on purpose: no custom font files are bundled/loaded, so
+  // naming one here would silently fall back and shift layout per device.
+  // Add expo-font + font files before introducing a custom family.
   fontFamily: {
-    regular: 'Inter-Regular',
-    medium: 'Inter-Medium',
-    semibold: 'Inter-SemiBold',
-    bold: 'Inter-Bold',
+    regular: undefined,
+    medium: undefined,
+    semibold: undefined,
+    bold: undefined,
   },
   fontSize: {
-    xs: 10,
-    sm: 12,
+    xs: 12,
+    sm: 13,
     md: 14,
     lg: 16,
     xl: 20,
