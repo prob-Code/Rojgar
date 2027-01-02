@@ -105,6 +105,9 @@ services:
     depends_on:
       api1:
         condition: service_healthy
+    # Worker has no HTTP server; disable image healthcheck.
+    healthcheck:
+      disable: true
 
 volumes:
   caddy_data:
