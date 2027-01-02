@@ -1,0 +1,13 @@
+# Caddy load balancer for the GCP free VM before a domain exists.
+# Plain HTTP on port 80 by IP: http://<VM_EXTERNAL_IP>/api/health/ready
+# When a domain is ready, switch to deploy/Caddyfile (HTTPS automatic)
+# or point Cloudflare at this VM and keep origin HTTP only behind it.
+:80 {
+	encode gzip
+	reverse_proxy api1:3001 api2:3001 {
+		lb_policy round_robin
+		health_uri /api/health/ready
+		health_interval 15s
+		health_timeout 5s
+	}
+}
