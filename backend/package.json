@@ -1,19 +1,19 @@
 {
-  "name": "rojgar-satthii-functions",
+  "name": "rojgar-satthii-backend",
   "private": true,
-  "main": "lib/index.js",
   "engines": {
     "node": "22"
   },
   "scripts": {
     "start": "node --env-file-if-exists=.env server.js",
-    "build": "tsc",
-    "test": "npm run build && node --test test/*.node.js",
-    "deploy": "firebase deploy --only functions"
+    "worker": "node --env-file-if-exists=.env worker.js",
+    "migrate": "node -e \"require('./src/db').migrate().then(()=>process.exit(0))\"",
+    "test": "node --test test/*.node.js"
   },
   "dependencies": {
     "firebase-admin": "^14.6.0",
-    "firebase-functions": "^7.4.0"
+    "pg": "^8.13.1",
+    "redis": "^4.7.0"
   },
   "devDependencies": {
     "typescript": "^5.8.3"

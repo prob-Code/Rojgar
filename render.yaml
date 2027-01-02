@@ -1,18 +1,31 @@
+# Free, no-credit-card deployment (backup plan if Oracle card verification fails).
+# Render free: 1 web service, sleeps after 15 min idle, ~1 min wake.
+# Database: Neon free Postgres. Redis: Upstash free. Files: Supabase Storage
+# free or Firebase Storage until R2 payment method exists.
 services:
   - type: web
-    name: rojgar-xbpn
+    name: rojgar-api
     runtime: node
+    plan: free
     rootDir: backend
     buildCommand: npm ci
     startCommand: npm start
-    healthCheckPath: /api/health
+    healthCheckPath: /api/health/live
     envVars:
       - key: NODE_ENV
         value: production
+      - key: RUN_WORKER_IN_API
+        value: "true"
+      - key: DB_POOL_MAX
+        value: "3"
       - key: FIREBASE_PROJECT_ID
         value: rojgar-dd843
-      - key: FIREBASE_DATABASE_URL
-        value: https://rojgar-dd843-default-rtdb.asia-southeast1.firebasedatabase.app
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_READ_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
       - key: FIREBASE_SERVICE_ACCOUNT_JSON
         sync: false
       - key: RAZORPAY_KEY_ID

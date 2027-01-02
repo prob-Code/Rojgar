@@ -2,6 +2,7 @@ import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
+import { createEmailAccount, getFirebaseIdToken, signInWithEmail } from './firebaseAuth';
 
 export type LocationPoint = {
   latitude: number;
@@ -80,20 +81,12 @@ export class ApiError extends Error {
 }
 
 export async function getStoredToken(): Promise<string | null> {
-  if (Platform.OS === 'web') {
-    return AsyncStorage.getItem(TOKEN_STORAGE_KEY);
-  }
-  return SecureStore.getItemAsync(TOKEN_STORAGE_KEY);
+  return getFirebaseIdToken();
 }
 
-export async function setStoredToken(token: string | null): Promise<void> {
-  if (Platform.OS === 'web') {
-    if (token) await AsyncStorage.setItem(TOKEN_STORAGE_KEY, token);
-    else await AsyncStorage.removeItem(TOKEN_STORAGE_KEY);
-    return;
-  }
-  if (token) await SecureStore.setItemAsync(TOKEN_STORAGE_KEY, token);
-  else await SecureStore.deleteItemAsync(TOKEN_STORAGE_KEY);
+export async function setStoredToken(_token: string | null): Promise<void> {
+  // No backend session token exists anymore. Firebase Auth owns the session;
+  // the API verifies the Firebase ID token on every request.
 }
 
 async function apiRequest<T>(
@@ -210,19 +203,25 @@ export async function registerAccount(params: {
   role: 'worker' | 'employer';
   preferredLanguage?: string;
 }) {
-  return apiRequest<{ user: ApiUser; token: string }>('/auth/register', {
-    method: 'POST',
-    token: null,
-    body: params,
+  await createEmailAccount(params.email, params.password);
+  const token = await getFirebaseIdToken();
+  await apiRequest<ApiUser>('/users/me', {
+    method: 'PATCH',
+    body: {
+      fullName: params.fullName,
+      phone: params.phone,
+      preferredLanguage: params.preferredLanguage,
+    },
   });
+  const switched = await switchUserRole(params.role);
+  return { user: switched.user, token: token ?? '' };
 }
 
 export async function loginAccount(params: { email: string; password: string }) {
-  return apiRequest<{ user: ApiUser; token: string }>('/auth/login', {
-    method: 'POST',
-    token: null,
-    body: params,
-  });
+  await signInWithEmail(params.email, params.password);
+  const token = await getFirebaseIdToken();
+  const user = await fetchCurrentUser();
+  return { user, token: token ?? '' };
 }
 
 export async function fetchCurrentUser(token?: string | null) {

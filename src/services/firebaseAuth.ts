@@ -169,3 +169,16 @@ export async function signOutUser(): Promise<void> {
   if (googleSignInModule) await googleSignInModule.GoogleSignin.signOut();
   if (auth) await signOut(auth);
 }
+
+export async function getFirebaseIdToken(): Promise<string | null> {
+  if (!auth?.currentUser) return null;
+  try {
+    return await auth.currentUser.getIdToken();
+  } catch {
+    return null;
+  }
+}
+
+export function getCurrentFirebaseUid(): string | null {
+  return auth?.currentUser?.uid ?? null;
+}
