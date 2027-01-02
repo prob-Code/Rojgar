@@ -421,16 +421,16 @@ export function GigMapScreen({ route, navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
-  page: { gap: 14 },
+  page: { gap: 16 },
   headingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   eyebrow: { color: colors.secondaryText, fontSize: 12 },
   payout: { color: colors.primaryDark, fontSize: 23, fontWeight: '800' },
   taskCard: { gap: 4 },
-  actionCard: { gap: 10 },
-  actionTitle: { color: colors.ink, fontWeight: '800', fontSize: 15 },
+  actionCard: { gap: 12, borderColor: '#D5EDE1' },
+  actionTitle: { color: colors.ink, fontWeight: '800', fontSize: 16, letterSpacing: -0.2 },
   taskTitle: { color: colors.ink, fontWeight: '700', fontSize: 14 },
   workerName: { color: colors.primaryDark, fontSize: 12, fontWeight: '600', marginTop: 3 },
-  infoCard: { backgroundColor: colors.accent },
+  infoCard: { backgroundColor: colors.accent, borderColor: '#D5EDE1' },
   infoText: { color: colors.primaryDark, fontSize: 12, lineHeight: 17 },
   disclaimerCard: { paddingVertical: 5 },
   disclaimerText: { color: colors.secondaryText, textAlign: 'center', fontSize: 12, lineHeight: 15 },

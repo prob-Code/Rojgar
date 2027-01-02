@@ -51,6 +51,12 @@ export const colors = {
 
   disabled: '#E9ECEF',
   muted: '#EEF1F4',
+  pressed: '#F3F5F7',
+  focusRing: '#0B8A5F',
+  skeleton: '#E9ECEF',
+  skeletonSoft: '#F1F3F5',
+  overlay: 'rgba(20,24,29,0.45)',
+  mapBackground: '#EAF2EE',
 };
 
 export const spacing = {
