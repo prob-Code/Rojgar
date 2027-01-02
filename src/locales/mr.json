@@ -327,5 +327,19 @@
   "gig.acceptanceProcessing": "प्रक्रिया सुरू आहे…",
   "gig.status.in_progress": "काम सुरू आहे",
   "gig.completionSubmitted": "ग्राहकाच्या पुष्टीची प्रतीक्षा",
-  "gig.pendingEarnings": "पेमेंट स्थिती प्रलंबित"
+  "gig.pendingEarnings": "पेमेंट स्थिती प्रलंबित",
+  "gig.openInGoogleMaps": "Google Maps मध्ये उघडा",
+  "gig.nextStepTitle": "पुढील पाऊल",
+  "gig.markArrived": "स्थानावर पोहोचलो",
+  "gig.startedSuccess": "काम सुरू झाले. तुमचे थेट स्थान आता ग्राहकासोबत शेअर आहे.",
+  "gig.confirmCompleteBody": "काम संपल्याची पुष्टी करा. ग्राहक तपासून पेमेंटपूर्वी पुष्टी करेल.",
+  "gig.confirmCompletionBody": "कामगाराने काम संपवल्याची पुष्टी करा. पुष्टीनंतर तुम्ही Razorpay ने ₹{{payout}} पेमेंट करू शकता.",
+  "gig.completionConfirmedPayNext": "पूर्णतेची पुष्टी झाली. आता कामगाराला पेमेंट करण्यासाठी Pay ₹{{payout}} दाबा.",
+  "gig.nextStepWorkerAccepted": "तुम्ही हे काम स्वीकारले आहे. सुरू करताना Start task दाबा, थेट स्थान शेअर सुरू होईल.",
+  "gig.nextStepWorkerInProgress": "काम सुरू आहे. तुमचे थेट स्थान शेअर आहे. संपल्यावर Mark task complete दाबा.",
+  "gig.nextStepWorkerCompleted": "ग्राहकाने पूर्णतेची पुष्टी केली. ग्राहकाकडून पेमेंट बाकी आहे.",
+  "gig.nextStepCustomerAccepted": "कामगाराने स्वीकारले. कामगार काम सुरू केल्यावर थेट ट्रॅकिंग सुरू होईल.",
+  "gig.nextStepCustomerInProgress": "कामगार कामावर आहे. तुम्ही नकाशावर त्यांचे थेट स्थान पाहू शकता.",
+  "gig.nextStepCustomerConfirm": "कामगाराने काम पूर्ण सांगितले. काम तपासून पूर्णतेची पुष्टी करा.",
+  "gig.nextStepCustomerPay": "काम पूर्ण झाले. Razorpay ने कामगाराला पेमेंट करण्यासाठी Pay ₹{{payout}} दाबा."
 }

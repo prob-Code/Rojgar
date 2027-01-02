@@ -82,7 +82,7 @@ export function Input({ label, ...props }: TextInputProps & { label?: string }) 
     <View style={{ gap: 7 }}>
       {label ? <Label>{label}</Label> : null}
       <TextInput
-        placeholderTextColor={colors.secondary}
+        placeholderTextColor={colors.mutedText}
         style={styles.input}
         {...props}
       />
@@ -161,19 +161,19 @@ export function Divider({}: {} = {}) {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
-  page: { padding: spacing.lg, paddingBottom: 30, gap: spacing.lg },
-  heading: { color: colors.ink, fontSize: 24, lineHeight: 31, fontWeight: '700' },
-  body: { color: colors.secondary, fontSize: 14, lineHeight: 21 },
-  label: { color: colors.ink, fontSize: 13, fontWeight: '600' },
-  card: { backgroundColor: colors.surface, borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: 14 },
-  primaryButton: { backgroundColor: colors.primary, borderRadius: 12, minHeight: 48, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' },
+  page: { padding: 16, paddingBottom: 32, gap: 14 },
+  heading: { color: colors.ink, fontSize: 26, lineHeight: 32, fontWeight: '800', letterSpacing: -0.5 },
+  body: { color: colors.secondaryText, fontSize: 14, lineHeight: 21 },
+  label: { color: colors.ink, fontSize: 13, fontWeight: '700' },
+  card: { backgroundColor: colors.surface, borderRadius: 20, borderWidth: 1, borderColor: colors.border, padding: 16, shadowColor: '#14181D', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.04, shadowRadius: 8, elevation: 1 },
+  primaryButton: { backgroundColor: colors.primary, borderRadius: 14, minHeight: 52, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },
   primaryButtonText: { color: '#fff', fontSize: 15, fontWeight: '700' },
-  compactButton: { minHeight: 38, borderRadius: 10, paddingHorizontal: 14 },
+  compactButton: { minHeight: 40, borderRadius: 999, paddingHorizontal: 16 },
   buttonMuted: { opacity: 0.55 },
-  secondaryButton: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: 12, minHeight: 48, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' },
+  secondaryButton: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: 14, minHeight: 52, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },
   compactSecondary: { minHeight: 38, borderRadius: 10, paddingHorizontal: 14 },
   secondaryButtonText: { color: colors.primaryDark, fontSize: 14, fontWeight: '700' },
-  input: { color: colors.ink, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 14, minHeight: 48, fontSize: 15 },
+  input: { color: colors.ink, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 14, paddingHorizontal: 16, minHeight: 52, fontSize: 15 },
   languagePicker: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   languageTitle: { marginRight: 4, color: colors.secondary, fontSize: 12 },
   languageOption: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
@@ -183,12 +183,12 @@ const styles = StyleSheet.create({
   sectionTitle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 1 },
   sectionTitleText: { color: colors.ink, fontSize: 17, fontWeight: '700' },
   linkText: { color: colors.primary, fontSize: 13, fontWeight: '700' },
-  badge: { alignSelf: 'flex-start', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4, backgroundColor: colors.accent },
-  badgeText: { color: colors.primaryDark, fontSize: 10, fontWeight: '700' },
+  badge: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, backgroundColor: colors.accent },
+  badgeText: { color: colors.primaryDark, fontSize: 11, fontWeight: '700' },
   badgeAmber: { backgroundColor: '#FFF5E7' },
   badgeAmberText: { color: '#A86708' },
   badgeNeutral: { backgroundColor: colors.muted },
-  badgeNeutralText: { color: colors.secondary },
+  badgeNeutralText: { color: colors.secondaryText },
   jobCard: { gap: 12 },
   jobTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   jobTitleBlock: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -205,14 +205,14 @@ const styles = StyleSheet.create({
   salaryFrequency: { color: colors.secondary, fontSize: 11, fontWeight: '500' },
   jobTags: { flexDirection: 'row', gap: 5, marginTop: 6, flexWrap: 'wrap' },
   emptyState: { alignItems: 'center', paddingVertical: 24, gap: 8 },
-  emptyIcon: { width: 48, height: 48, borderRadius: 16, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  emptyIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   emptyTitle: { color: colors.ink, fontSize: 15, fontWeight: '700' },
   emptyDetail: { color: colors.secondary, fontSize: 13, textAlign: 'center', lineHeight: 20 },
   toast: { backgroundColor: colors.ink, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 12 },
   toastText: { color: '#fff', fontSize: 13, fontWeight: '600' },
-  skeletonCard: { backgroundColor: colors.surface, borderRadius: 18, borderWidth: 1, borderColor: colors.border, padding: spacing.lg, gap: 10 },
+  skeletonCard: { backgroundColor: colors.surface, borderRadius: 20, borderWidth: 1, borderColor: colors.border, padding: 16, gap: 10 },
   skeletonBar: { height: 14, borderRadius: 7, backgroundColor: colors.disabled },
-  statusBanner: { borderRadius: 14, padding: spacing.md, backgroundColor: colors.accent, borderWidth: 1, borderColor: colors.border },
+  statusBanner: { borderRadius: 16, padding: 12, backgroundColor: colors.accent, borderWidth: 1, borderColor: colors.border },
   statusBannerSuccess: { backgroundColor: '#E7F6EE' },
   statusBannerError: { backgroundColor: '#FDECEC' },
   statusBannerText: { color: colors.ink, fontSize: 13, lineHeight: 18, fontWeight: '600' },

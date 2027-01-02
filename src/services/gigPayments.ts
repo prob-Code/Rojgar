@@ -1,4 +1,4 @@
-import { Gig, LocationPoint } from '../locales/data/gigs';
+import { coordinatesForArea, Gig, LocationPoint } from '../locales/data/gigs';
 import { API_BASE_URL } from './api';
 import { getCurrentFirebaseUid, getFirebaseIdToken } from './firebaseAuth';
 
@@ -136,7 +136,11 @@ export async function fetchFirebaseGigs(): Promise<Gig[]> {
   ]);
   const byId = new Map<string, Gig>();
   for (const gig of [...feed.items, ...mineCustomer.items, ...mineWorker.items]) {
-    byId.set(gig.id, gig);
+    // Backend stores 0,0 when a gig has no pin; fall back to the area centre
+    // so the map never centres on the ocean off Africa.
+    const hasPin = Number.isFinite(gig.latitude) && Number.isFinite(gig.longitude)
+      && !(gig.latitude === 0 && gig.longitude === 0);
+    byId.set(gig.id, hasPin ? gig : { ...gig, ...coordinatesForArea(gig.area || gig.address || 'Nagpur') });
   }
   return [...byId.values()];
 }

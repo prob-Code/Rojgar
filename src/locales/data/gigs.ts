@@ -35,6 +35,8 @@ export type Gig = {
   workerUserId?: string;
   workerId?: string;
   customerUid?: string;
+  workerUid?: string;
+  workerName?: string | null;
   paymentStatus?: 'pending' | 'paid';
   paymentReference?: string;
   payoutStatus?: 'pending' | 'payout_ready' | 'processing' | 'paid';

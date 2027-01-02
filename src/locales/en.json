@@ -327,5 +327,19 @@
   "gig.acceptanceProcessing": "Processing?",
   "gig.status.in_progress": "In progress",
   "gig.completionSubmitted": "Waiting for customer confirmation",
-  "gig.pendingEarnings": "payout status pending"
+  "gig.pendingEarnings": "payout status pending",
+  "gig.openInGoogleMaps": "Open in Google Maps",
+  "gig.nextStepTitle": "Next step",
+  "gig.markArrived": "Mark arrived at location",
+  "gig.startedSuccess": "Task started. Your live location is now shared with the customer.",
+  "gig.confirmCompleteBody": "Confirm the work is finished. The customer will review and confirm before payment.",
+  "gig.confirmCompletionBody": "Confirm the worker finished this task. After confirming, you can pay ₹{{payout}} with Razorpay.",
+  "gig.completionConfirmedPayNext": "Completion confirmed. Now tap Pay ₹{{payout}} to pay the worker.",
+  "gig.nextStepWorkerAccepted": "You accepted this task. Tap Start task when you begin, live location sharing will start.",
+  "gig.nextStepWorkerInProgress": "Work in progress. Your live location is shared. Tap Mark task complete when finished.",
+  "gig.nextStepWorkerCompleted": "Customer confirmed completion. Payment is pending from the customer.",
+  "gig.nextStepCustomerAccepted": "Worker accepted. Live tracking starts when the worker starts the task.",
+  "gig.nextStepCustomerInProgress": "Worker is on the task. You can see their live location on the map.",
+  "gig.nextStepCustomerConfirm": "Worker marked the task complete. Review the work and confirm completion.",
+  "gig.nextStepCustomerPay": "Task completed. Tap Pay ₹{{payout}} to pay the worker with Razorpay."
 }

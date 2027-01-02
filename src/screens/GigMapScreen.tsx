@@ -4,13 +4,15 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as Location from 'expo-location';
 import { useTranslation } from 'react-i18next';
 import { RootStackParamList } from '../../App';
-import { BodyText, Card, EmptyState, Heading, Page, PrimaryButton } from '../components/ui';
+import { Badge, BodyText, Card, EmptyState, Heading, Page, PrimaryButton, StatusBanner } from '../components/ui';
 import { LiveGigMap, MapStatus } from '../components/gigs';
 import { GigRoute, getGigRoute } from '../services/gigRoutes';
 import { distanceInKm } from '../services/recommendations';
 import { useAppState } from '../state/AppContext';
 import { LocationPoint } from '../locales/data/gigs';
-import { publishGigWorkerLocation, subscribeToGigWorkerLocation } from '../services/gigPayments';
+import { fetchGigPaymentStatus, publishGigWorkerLocation, subscribeToGigWorkerLocation, type GigPaymentStatus } from '../services/gigPayments';
+import { payForGigWithRazorpay } from '../services/razorpayCheckout';
+import { warmUpApiServer } from '../services/api';
 import { colors } from '../theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'GigMap'>;
@@ -29,16 +31,19 @@ export function GigMapScreen({ route, navigation }: Props) {
     markArrived,
     startGig,
     completeGig,
+    confirmGigCompletion,
+    currentUser,
+    refreshData,
   } = useAppState();
 
   const gigIdParam = route.params?.gigId;
   const gig = gigIdParam ? gigs.find((item) => item.id === gigIdParam) : undefined;
-  const shouldTrackWorker = role === 'worker'
-    && gig?.status === 'in_progress'
-    && Boolean(firebaseUid && gig.workerUserId === firebaseUid);
+  const isAssignedWorker = Boolean(gig && ((authUid && gig.workerUserId === authUid) || (firebaseUid && gig.workerUid === firebaseUid)));
+  const isCustomer = Boolean(gig && ((authUid && gig.employerUserId === authUid) || (firebaseUid && gig.customerUid === firebaseUid)));
+  const shouldTrackWorker = role === 'worker' && gig?.status === 'in_progress' && isAssignedWorker;
   const shouldReceiveWorkerLocation = role === 'employer'
-    && gig?.status === 'in_progress'
-    && Boolean(firebaseUid && gig.customerUid === firebaseUid && gig.workerUserId);
+    && (gig?.status === 'in_progress' || gig?.status === 'accepted')
+    && isCustomer && Boolean(gig?.workerUserId || gig?.workerUid);
 
   const [loading, setLoading] = useState(shouldTrackWorker);
   const [locationError, setLocationError] = useState('');
@@ -49,7 +54,10 @@ export function GigMapScreen({ route, navigation }: Props) {
   const [routeResult, setRouteResult] = useState<GigRoute | null>(null);
   const [routeError, setRouteError] = useState('');
   const [arriving, setArriving] = useState(false);
-  const [completing, setCompleting] = useState(false);
+  const [acting, setActing] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const [actionMessage, setActionMessage] = useState<{ text: string; tone: 'info' | 'success' | 'error' } | null>(null);
+  const [paymentStatus, setPaymentStatus] = useState<GigPaymentStatus | null>(null);
 
   const routeRequestInFlight = useRef(false);
   const lastRouteOrigin = useRef<LocationPoint | null>(null);
@@ -175,10 +183,6 @@ export function GigMapScreen({ route, navigation }: Props) {
         setCustomerLocationUpdatedAt(location?.updatedAt ?? null);
         return;
       }
-      if (location.workerUid !== gig?.workerUserId) {
-        setLocationError(t('gig.locationSyncDenied'));
-        return;
-      }
       setCustomerWorkerLocation({ latitude: location.latitude, longitude: location.longitude, accuracy: location.accuracy });
       setCustomerLocationUpdatedAt(location.updatedAt);
       setLocationError('');
@@ -187,7 +191,7 @@ export function GigMapScreen({ route, navigation }: Props) {
       setCustomerWorkerLocation(null);
       setLocationError(/permission_denied/i.test(error.message) ? t('gig.locationSyncDenied') : t('gig.locationSyncFailed'));
     });
-  }, [gig?.workerUserId, gigId, shouldReceiveWorkerLocation, t]);
+  }, [gigId, shouldReceiveWorkerLocation, t]);
 
   useEffect(() => {
     if (routeGigId.current !== gigId) {
@@ -227,6 +231,17 @@ export function GigMapScreen({ route, navigation }: Props) {
     return () => { active = false; };
   }, [gigId, gigStatus, locationSharingLive, role, t, workerLocation]);
 
+  useEffect(() => { void warmUpApiServer(); }, []);
+
+  useEffect(() => {
+    if (!gigId || gigStatus !== 'completed') { setPaymentStatus(null); return undefined; }
+    let active = true;
+    void fetchGigPaymentStatus(gigId)
+      .then((status) => { if (active) setPaymentStatus(status); })
+      .catch(() => { if (active) setPaymentStatus(null); });
+    return () => { active = false; };
+  }, [gigId, gigStatus]);
+
   const handleArrive = async () => {
     if (!gig || !workerLocation) return;
     setArriving(true);
@@ -240,33 +255,84 @@ export function GigMapScreen({ route, navigation }: Props) {
     }
   };
 
-  const handleComplete = async () => {
-    if (!gig) return;
-    setCompleting(true);
+  const runAction = async (action: () => Promise<void>, successText: string) => {
+    if (acting) return;
+    setActing(true);
+    setActionMessage(null);
     try {
-      await completeGig(gig.id);
-      Alert.alert(t('gig.completeSuccessTitle'), t('gig.completeSuccessBody'));
-      navigation.goBack();
+      await action();
+      await refreshData();
+      setActionMessage({ text: successText, tone: 'success' });
     } catch (error) {
-      Alert.alert(t('common.error'), error instanceof Error ? error.message : t('common.error'));
+      setActionMessage({ text: error instanceof Error ? error.message : t('common.error'), tone: 'error' });
     } finally {
-      setCompleting(false);
+      setActing(false);
     }
   };
 
-  const handleStart = async () => {
+  const handleStart = () => {
     if (!gig) return;
-    setCompleting(true);
+    void runAction(() => startGig(gig.id), t('gig.startedSuccess'));
+  };
+
+  const handleComplete = () => {
+    if (!gig) return;
+    Alert.alert(t('gig.markComplete'), t('gig.confirmCompleteBody'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('gig.markComplete'),
+        onPress: () => { void runAction(() => completeGig(gig.id), t('gig.completeSuccessBody')); },
+      },
+    ]);
+  };
+
+  const handleConfirmCompletion = () => {
+    if (!gig) return;
+    Alert.alert(t('customer.confirmCompletion'), t('gig.confirmCompletionBody', { payout: gig.payout }), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('customer.confirmCompletion'),
+        onPress: () => { void runAction(() => confirmGigCompletion(gig.id), t('gig.completionConfirmedPayNext', { payout: gig.payout })); },
+      },
+    ]);
+  };
+
+  const handlePay = async () => {
+    if (!gig || paying) return;
+    setPaying(true);
+    setActionMessage(null);
     try {
-      await startGig(gig.id);
-    } catch (error) {
-      Alert.alert(t('common.error'), error instanceof Error ? error.message : t('common.error'));
+      const result = await payForGigWithRazorpay(gig, currentUser, t);
+      if (result.outcome === 'paid') {
+        setPaymentStatus('paid');
+        await refreshData();
+      }
+      setActionMessage({
+        text: result.message,
+        tone: result.outcome === 'paid' ? 'success' : result.outcome === 'cancelled' ? 'info' : 'error',
+      });
     } finally {
-      setCompleting(false);
+      setPaying(false);
     }
   };
 
   const customerHasWorker = role === 'employer' && Boolean(gig?.workerUserId || gig?.workerId);
+  const isPaid = paymentStatus === 'paid' || gig?.paymentStatus === 'paid';
+  const nextStepText = !gig ? ''
+    : role === 'worker' && isAssignedWorker
+      ? gig.status === 'accepted' ? t('gig.nextStepWorkerAccepted')
+        : gig.status === 'in_progress' ? t('gig.nextStepWorkerInProgress')
+          : gig.status === 'completion_pending' ? t('gig.completionSubmitted')
+            : gig.status === 'completed' ? (isPaid ? t('customer.paymentPaid') : t('gig.nextStepWorkerCompleted'))
+              : t(`gig.status.${gig.status}` as never)
+      : role === 'employer' && isCustomer
+        ? gig.status === 'open' ? t('customer.waitingForWorker')
+          : gig.status === 'accepted' ? t('gig.nextStepCustomerAccepted')
+            : gig.status === 'in_progress' ? t('gig.nextStepCustomerInProgress')
+              : gig.status === 'completion_pending' ? t('gig.nextStepCustomerConfirm')
+                : gig.status === 'completed' ? (isPaid ? t('customer.paymentPaid') : t('gig.nextStepCustomerPay', { payout: gig.payout }))
+                  : t(`gig.status.${gig.status}` as never)
+        : t(`gig.status.${gig.status}` as never);
 
   return (
     <Page contentStyle={styles.page}>
@@ -280,9 +346,9 @@ export function GigMapScreen({ route, navigation }: Props) {
       {gig ? (
         <Card style={styles.taskCard}>
           <Text style={styles.taskTitle}>{gig.title}</Text>
-          <BodyText>{gig.status === 'accepted' ? t('gig.contractAccepted') : t(`gig.status.${gig.status}`)} · {gig.address || gig.area}</BodyText>
+          <BodyText>{gig.status === 'accepted' ? t('gig.contractAccepted') : t(`gig.status.${gig.status}` as never)} · {gig.address || gig.area}</BodyText>
           {gig.status === 'open' && role === 'worker' ? <BodyText>{t('gig.status.open')}</BodyText> : null}
-          {gig.workerId ? <Text style={styles.workerName}>{gig.workerId}</Text> : null}
+          {gig.workerName ? <Text style={styles.workerName}>{gig.workerName}</Text> : null}
           {gig.arrivedAt ? <Text style={styles.infoText}>Worker arrived at site</Text> : null}
         </Card>
       ) : <BodyText>{t('gig.mapNearbyDescription')}</BodyText>}
@@ -301,28 +367,38 @@ export function GigMapScreen({ route, navigation }: Props) {
       ) : (
         <Card style={styles.infoCard}><Text style={styles.infoText}>{t('gig.mapInfo')}</Text></Card>
       )}
-      {role === 'worker' && gig?.status === 'open' && gig.customerUid !== firebaseUid && gig.employerUserId !== authUid ? (
-        <PrimaryButton
-          title={t('gig.viewAcceptTask')}
-          onPress={() => navigation.navigate('GigDetails', { gigId: gig.id })}
-        />
-      ) : null}
-      {shouldTrackWorker && gig && !gig.arrivedAt && workerLocation ? (
-        <PrimaryButton
-          title={arriving ? t('common.loading') : 'Mark arrived at location'}
-          disabled={arriving}
-          onPress={() => { void handleArrive(); }}
-        />
-      ) : null}
-      {role === 'worker' && gig?.status === 'accepted' && gig.workerUserId === firebaseUid ? (
-        <PrimaryButton title={completing ? t('common.loading') : t('gig.startTask')} disabled={completing} onPress={() => { void handleStart(); }} />
-      ) : null}
-      {shouldTrackWorker && gig?.status === 'in_progress' ? (
-        <PrimaryButton
-          title={completing ? t('common.loading') : t('gig.markComplete')}
-          disabled={completing}
-          onPress={() => { void handleComplete(); }}
-        />
+      {gig ? (
+        <Card style={styles.actionCard}>
+          <Text style={styles.actionTitle}>{t('gig.nextStepTitle')}</Text>
+          <BodyText>{nextStepText}</BodyText>
+          {actionMessage ? <StatusBanner message={actionMessage.text} tone={actionMessage.tone} /> : null}
+          {role === 'worker' && gig.status === 'open' && !isCustomer ? (
+            <PrimaryButton title={t('gig.viewAcceptTask')} onPress={() => navigation.navigate('GigDetails', { gigId: gig.id })} />
+          ) : null}
+          {role === 'worker' && isAssignedWorker && gig.status === 'accepted' ? (
+            <PrimaryButton title={acting ? t('common.loading') : t('gig.startTask')} busy={acting} disabled={acting} onPress={handleStart} />
+          ) : null}
+          {role === 'worker' && isAssignedWorker && gig.status === 'in_progress' ? (
+            <>
+              {!gig.arrivedAt && workerLocation ? (
+                <PrimaryButton title={arriving ? t('common.loading') : t('gig.markArrived')} busy={arriving} disabled={arriving || acting} onPress={() => { void handleArrive(); }} />
+              ) : null}
+              <PrimaryButton title={acting ? t('common.loading') : t('gig.markComplete')} busy={acting} disabled={acting} onPress={handleComplete} />
+            </>
+          ) : null}
+          {role === 'employer' && isCustomer && gig.status === 'completion_pending' ? (
+            <PrimaryButton title={acting ? t('common.loading') : t('customer.confirmCompletion')} busy={acting} disabled={acting} onPress={handleConfirmCompletion} />
+          ) : null}
+          {role === 'employer' && isCustomer && gig.status === 'completed' && !isPaid ? (
+            <PrimaryButton
+              title={paying ? t('customer.paymentProgress') : t('customer.payNow', { payout: gig.payout })}
+              busy={paying}
+              disabled={paying}
+              onPress={() => { void handlePay(); }}
+            />
+          ) : null}
+          {gig.status === 'completed' && isPaid ? <Badge label={t('customer.paymentPaid')} /> : null}
+        </Card>
       ) : null}
       {shouldTrackWorker && locationError ? (
         <PrimaryButton
@@ -350,6 +426,8 @@ const styles = StyleSheet.create({
   eyebrow: { color: colors.secondaryText, fontSize: 12 },
   payout: { color: colors.primaryDark, fontSize: 23, fontWeight: '800' },
   taskCard: { gap: 4 },
+  actionCard: { gap: 10 },
+  actionTitle: { color: colors.ink, fontWeight: '800', fontSize: 15 },
   taskTitle: { color: colors.ink, fontWeight: '700', fontSize: 14 },
   workerName: { color: colors.primaryDark, fontSize: 12, fontWeight: '600', marginTop: 3 },
   infoCard: { backgroundColor: colors.accent },

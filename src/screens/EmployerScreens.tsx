@@ -1,6 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import Constants from 'expo-constants';
-import { NativeModules, Platform, TurboModuleRegistry } from 'react-native';
 import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { ClipboardList, House, MapPin, RefreshCw, UserRound } from 'lucide-react-native';
@@ -14,7 +12,8 @@ import { GigCard, LiveGigMap } from '../components/gigs';
 import { useAppState } from '../state/AppContext';
 import { colors } from '../theme';
 import { coordinatesForArea, Gig } from '../locales/data/gigs';
-import { createGigPaymentOrder, fetchGigPaymentStatus, verifyGigPayment, type GigPaymentStatus } from '../services/gigPayments';
+import { fetchGigPaymentStatus, type GigPaymentStatus } from '../services/gigPayments';
+import { payForGigWithRazorpay } from '../services/razorpayCheckout';
 
 type CustomerTabsParamList = {
   Home: undefined;
@@ -39,7 +38,7 @@ export function EmployerTabs() {
       return {
         headerShown: false,
         tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.secondary,
+        tabBarInactiveTintColor: colors.tabInactive,
         tabBarStyle: styles.tabBar,
         tabBarLabelStyle: styles.tabLabel,
         tabBarIcon: ({ color, size }) => <Icon size={size} color={color} />,
@@ -156,75 +155,14 @@ function CustomerRequestsScreen() {
 
   const payForGig = async (gig: Gig) => {
     if (payingGigId) return;
-    if (Platform.OS === 'web' || Constants.appOwnership === 'expo') {
-      Alert.alert(t('customer.paymentFailed'), t('customer.paymentMobileOnly'));
-      return;
-    }
-    const checkoutModule = NativeModules.RNRazorpayCheckout || TurboModuleRegistry.get('RNRazorpayCheckout');
-    const eventModule = Platform.OS === 'ios'
-      ? (NativeModules.RazorpayEventEmitter || TurboModuleRegistry.get('RazorpayEventEmitter'))
-      : true;
-    if (!checkoutModule || !eventModule) {
-      Alert.alert(t('customer.paymentFailed'), t('customer.paymentBuildRequired'));
-      return;
-    }
     setPayingGigId(gig.id);
     try {
-      const order = await createGigPaymentOrder(gig.id);
-      const checkout = require('react-native-razorpay').default as {
-        open: (options: Record<string, unknown>) => Promise<{
-          razorpay_order_id: string;
-          razorpay_payment_id: string;
-          razorpay_signature: string;
-        }>;
-      };
-      const result = await checkout.open({
-        key: order.keyId,
-        order_id: order.orderId,
-        amount: String(order.amount),
-        currency: order.currency,
-        name: t('customer.appTitle'),
-        description: gig.title,
-        prefill: {
-          name: currentUser?.fullName ?? '',
-          email: currentUser?.email ?? '',
-          contact: currentUser?.phone ?? '',
-        },
-        theme: { color: '#159B75' },
-      });
-      const verification = await verifyGigPayment({ gigId: gig.id, ...result });
-      if (!verification.paid) throw new Error(t('customer.paymentFailed'));
-      setPaymentStatuses((current) => ({ ...current, [gig.id]: 'paid' }));
-      setPaymentMessage({ text: t('customer.paymentSucceeded'), tone: 'success' });
-    } catch (error) {
-      const paymentError = error as { code?: unknown; description?: unknown; message?: unknown };
-      const errorCode = String(paymentError.code ?? '');
-      const details = errorCode === 'functions/not-found' || errorCode === 'not-found'
-        ? t('customer.paymentBackendUnavailable')
-        : errorCode === 'payment-api-unreachable'
-          ? t('customer.paymentServerUnreachable')
-        : errorCode === 'payment-api-timeout'
-          ? t('customer.paymentServerTimeout')
-        : errorCode === 'order-in-progress'
-          ? t('customer.paymentOrderProcessing')
-        : /RNRazorpayCheckout|RazorpayEventEmitter|native module/i.test(String(paymentError.message ?? ''))
-          ? t('customer.paymentBuildRequired')
-        : errorCode === 'functions/failed-precondition' || errorCode === 'razorpay-not-configured'
-          ? t('customer.paymentSetupRequired')
-          : errorCode === 'functions/unauthenticated'
-            ? t('customer.paymentSignInRequired')
-            : String(paymentError.description ?? paymentError.message ?? '');
-      const connectionDiagnostic = errorCode === 'payment-api-unreachable' || errorCode === 'payment-api-timeout'
-        ? String(paymentError.message ?? '')
-        : '';
-      const cancelled = String(paymentError.code) === '0' || /cancel/i.test(details);
-      console.error('Unable to complete gig payment', error);
-      // Full technical detail stays in logs; the user sees a human message.
-      void connectionDiagnostic;
-      setPaymentMessage({
-        text: cancelled ? t('customer.paymentCancelled') : details || t('customer.paymentFailed'),
-        tone: cancelled ? 'info' : 'error',
-      });
+      const result = await payForGigWithRazorpay(gig, currentUser, t);
+      if (result.outcome === 'paid') {
+        setPaymentStatuses((current) => ({ ...current, [gig.id]: 'paid' }));
+        await refreshData();
+      }
+      setPaymentMessage({ text: result.message, tone: result.outcome === 'paid' ? 'success' : result.outcome === 'cancelled' ? 'info' : 'error' });
     } finally {
       setPayingGigId(null);
     }
@@ -467,8 +405,8 @@ export function PostGigScreen({ navigation }: PostGigProps) {
 
 const styles = StyleSheet.create({
   feedContent: { padding: 20, paddingBottom: 30, gap: 16 },
-  tabBar: { height: 64, paddingTop: 6, paddingBottom: 6, borderTopColor: colors.border, backgroundColor: colors.surface, elevation: 8 },
-  tabLabel: { fontSize: 10, fontWeight: '600' },
+  tabBar: { height: 66, paddingTop: 7, paddingBottom: 8, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface, elevation: 0, shadowOpacity: 0 },
+  tabLabel: { fontSize: 11, fontWeight: '700' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   customerAvatar: { width: 44, height: 44, borderRadius: 15, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   eyebrow: { color: colors.secondary, fontSize: 11 },

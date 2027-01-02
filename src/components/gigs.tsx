@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Constants from 'expo-constants';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, UIManager, View } from 'react-native';
+import { ActivityIndicator, Image, Linking, Platform, Pressable, StyleSheet, Text, UIManager, View } from 'react-native';
+import Svg, { Polyline as SvgPolyline } from 'react-native-svg';
 import { Clock3, House, MapPin, Sparkles, UserRound } from 'lucide-react-native';
 import type { Region } from 'react-native-maps';
 import { useTranslation } from 'react-i18next';
@@ -93,6 +94,119 @@ class MapErrorBoundary extends React.Component<{ children: React.ReactNode; fall
     }
     return this.props.children;
   }
+}
+
+// --- OpenStreetMap tile fallback -------------------------------------------
+// Android native maps need a Google Maps API key; without one (Expo Go,
+// current builds) react-native-maps cannot render. OSM raster tiles need no
+// key or paid service, so the map always works. Attribution is required.
+const TILE_SIZE = 256;
+function project(point: LocationPoint, zoom: number) {
+  const scale = TILE_SIZE * 2 ** zoom;
+  const latRad = (Math.max(-85, Math.min(85, point.latitude)) * Math.PI) / 180;
+  return {
+    x: ((point.longitude + 180) / 360) * scale,
+    y: ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * scale,
+  };
+}
+
+function OsmTileMap({ markers, workerLocation, showWorkerLocation, routeCoordinates }: {
+  markers: Gig[];
+  workerLocation: LocationPoint | null;
+  showWorkerLocation: boolean;
+  routeCoordinates: LocationPoint[];
+}) {
+  const { t } = useTranslation();
+  const [size, setSize] = useState({ width: 0, height: 350 });
+  const points: LocationPoint[] = [
+    ...markers.map(({ latitude, longitude }) => ({ latitude, longitude })),
+    ...(showWorkerLocation && workerLocation ? [workerLocation] : []),
+  ];
+  const safePoints = points.length ? points : [{ latitude: 21.1458, longitude: 79.0882 }];
+  const zoom = useMemo(() => {
+    if (safePoints.length < 2 || !size.width) return 15;
+    for (let z = 17; z >= 11; z -= 1) {
+      const projected = safePoints.map((point) => project(point, z));
+      const spanX = Math.max(...projected.map((p) => p.x)) - Math.min(...projected.map((p) => p.x));
+      const spanY = Math.max(...projected.map((p) => p.y)) - Math.min(...projected.map((p) => p.y));
+      if (spanX <= size.width - 90 && spanY <= size.height - 110) return z;
+    }
+    return 11;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(safePoints), size.width, size.height]);
+  const projected = safePoints.map((point) => project(point, zoom));
+  const center = {
+    x: (Math.max(...projected.map((p) => p.x)) + Math.min(...projected.map((p) => p.x))) / 2,
+    y: (Math.max(...projected.map((p) => p.y)) + Math.min(...projected.map((p) => p.y))) / 2,
+  };
+  const origin = { x: center.x - size.width / 2, y: center.y - size.height / 2 };
+  const toScreen = (point: LocationPoint) => {
+    const p = project(point, zoom);
+    return { left: p.x - origin.x, top: p.y - origin.y };
+  };
+  const tiles: { key: string; uri: string; left: number; top: number }[] = [];
+  if (size.width > 0) {
+    const maxTile = 2 ** zoom;
+    for (let tx = Math.floor(origin.x / TILE_SIZE); tx * TILE_SIZE < origin.x + size.width; tx += 1) {
+      for (let ty = Math.floor(origin.y / TILE_SIZE); ty * TILE_SIZE < origin.y + size.height; ty += 1) {
+        if (ty < 0 || ty >= maxTile) continue;
+        const wrappedX = ((tx % maxTile) + maxTile) % maxTile;
+        tiles.push({
+          key: `${zoom}/${tx}/${ty}`,
+          uri: `https://tile.openstreetmap.org/${zoom}/${wrappedX}/${ty}.png`,
+          left: tx * TILE_SIZE - origin.x,
+          top: ty * TILE_SIZE - origin.y,
+        });
+      }
+    }
+  }
+  const openTarget = showWorkerLocation && workerLocation ? workerLocation : safePoints[0];
+  return (
+    <View
+      style={styles.map}
+      accessibilityLabel={t('gig.mapLabel')}
+      onLayout={(event) => setSize({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height || 350 })}
+    >
+      {tiles.map((tile) => (
+        <Image key={tile.key} source={{ uri: tile.uri }} style={[styles.mapTile, { left: tile.left, top: tile.top }]} />
+      ))}
+      {routeCoordinates.length >= 2 && size.width > 0 ? (
+        <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+          <SvgPolyline
+            points={routeCoordinates.map((point) => { const s = toScreen(point); return `${s.left},${s.top}`; }).join(' ')}
+            fill="none"
+            stroke={colors.primary}
+            strokeWidth={5}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+        </Svg>
+      ) : null}
+      {markers.map((item) => {
+        const pos = toScreen(item);
+        return (
+          <View key={item.id} style={[styles.osmMarker, { left: pos.left - 18, top: pos.top - 18 }]}>
+            <View style={styles.taskMarker}><House size={17} color="#FFFFFF" /></View>
+          </View>
+        );
+      })}
+      {showWorkerLocation && workerLocation ? (() => {
+        const pos = toScreen(workerLocation);
+        return (
+          <View style={[styles.osmMarker, { left: pos.left - 20, top: pos.top - 20 }]}>
+            <View style={styles.workerMarker}><UserRound size={17} color="#FFFFFF" /></View>
+          </View>
+        );
+      })() : null}
+      <Pressable
+        style={styles.openMapsButton}
+        onPress={() => { void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${openTarget.latitude},${openTarget.longitude}`); }}
+      >
+        <Text style={styles.openMapsText}>{t('gig.openInGoogleMaps')}</Text>
+      </Pressable>
+      <Text style={styles.mapAttribution}>© OpenStreetMap contributors</Text>
+    </View>
+  );
 }
 
 export function LiveGigMap({
@@ -200,11 +314,12 @@ export function LiveGigMap({
   }, [showWorkerLocation]);
 
   const fallbackView = (
-    <View style={styles.mapPlaceholder}>
-      <View style={styles.mapPlaceholderIcon}><MapPin size={24} color={colors.primary} /></View>
-      <Text style={styles.mapPlaceholderText}>{gig ? `${gig.area} · ₹${gig.payout}` : t('gig.nagpur')}</Text>
-      <Text style={styles.mapPlaceholderSub}>{t('gig.mapLoading')}</Text>
-    </View>
+    <OsmTileMap
+      markers={markers}
+      workerLocation={workerLocation}
+      showWorkerLocation={showWorkerLocation}
+      routeCoordinates={routeCoordinates}
+    />
   );
 
   const NativeMapView = mapsModule?.default;
@@ -290,21 +405,26 @@ const styles = StyleSheet.create({
   gigCard: { gap: 12 },
   gigHeading: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   gigTitleArea: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
-  gigIcon: { width: 42, height: 42, backgroundColor: colors.accent, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  gigTitle: { color: colors.ink, fontWeight: '700', fontSize: 14 },
+  gigIcon: { width: 44, height: 44, backgroundColor: colors.accent, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  gigTitle: { color: colors.ink, fontWeight: '800', fontSize: 16, letterSpacing: -0.2 },
   customerText: { color: colors.secondaryText, fontSize: 12 },
   saveLabel: { color: colors.primary, fontSize: 23, paddingHorizontal: 3 },
   gigMeta: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
   metaItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   metaText: { color: colors.secondaryText, fontSize: 12 },
   payRow: { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  payout: { color: colors.ink, fontSize: 20, fontWeight: '800' },
+  payout: { color: colors.primaryDark, fontSize: 21, fontWeight: '800', letterSpacing: -0.3 },
   fixedText: { color: colors.secondaryText, fontSize: 12, fontWeight: '500' },
   timeText: { color: colors.secondaryText, fontSize: 12, marginTop: 3 },
   matchRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
   matchText: { color: colors.primaryDark, fontSize: 12, fontWeight: '600' },
-  mapContainer: { height: 350, overflow: 'hidden', borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: '#eef3ef' },
+  mapContainer: { height: 350, overflow: 'hidden', borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.accent },
   map: { flex: 1 },
+  mapTile: { position: 'absolute', width: 256, height: 256 },
+  osmMarker: { position: 'absolute' },
+  openMapsButton: { position: 'absolute', right: 10, bottom: 26, backgroundColor: '#FFFFFFF2', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7, elevation: 3 },
+  openMapsText: { color: colors.primaryDark, fontSize: 12, fontWeight: '700' },
+  mapAttribution: { position: 'absolute', left: 8, bottom: 6, fontSize: 10, color: colors.secondaryText, backgroundColor: '#FFFFFFB3', paddingHorizontal: 4, borderRadius: 4 },
   mapPlaceholder: { height: 350, padding: 20, gap: 8, overflow: 'hidden', borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: '#eef3ef', alignItems: 'center', justifyContent: 'center' },
   mapPlaceholderIcon: { width: 48, height: 48, borderRadius: 16, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   mapPlaceholderText: { color: colors.ink, fontSize: 15, fontWeight: '700', textAlign: 'center' },

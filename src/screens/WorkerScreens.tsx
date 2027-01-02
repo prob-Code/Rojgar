@@ -52,7 +52,7 @@ export function WorkerTabs() {
       return {
         headerShown: false,
         tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.secondary,
+        tabBarInactiveTintColor: colors.tabInactive,
         tabBarStyle: styles.tabBar,
         tabBarLabelStyle: styles.tabLabel,
         tabBarIcon: ({ color, size }) => <Icon size={size} color={color} />,
@@ -659,8 +659,8 @@ export function JobDetailsScreen({ route }: JobDetailsProps) {
 }
 
 const styles = StyleSheet.create({
-  tabBar: { height: 64, paddingTop: 6, paddingBottom: 6, borderTopColor: colors.border, backgroundColor: colors.surface, elevation: 8 },
-  tabLabel: { fontSize: 10, fontWeight: '600' },
+  tabBar: { height: 66, paddingTop: 7, paddingBottom: 8, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface, elevation: 0, shadowOpacity: 0 },
+  tabLabel: { fontSize: 11, fontWeight: '700' },
   homePage: { gap: 14 },
   feedContent: { padding: 20, paddingBottom: 30 },
   topHeader: { flexDirection: 'row', alignItems: 'center', gap: 9 },

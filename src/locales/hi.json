@@ -327,5 +327,19 @@
   "gig.acceptanceProcessing": "प्रक्रिया जारी है…",
   "gig.status.in_progress": "काम जारी है",
   "gig.completionSubmitted": "ग्राहक की पुष्टि की प्रतीक्षा में",
-  "gig.pendingEarnings": "भुगतान की स्थिति लंबित"
+  "gig.pendingEarnings": "भुगतान की स्थिति लंबित",
+  "gig.openInGoogleMaps": "Google Maps में खोलें",
+  "gig.nextStepTitle": "अगला कदम",
+  "gig.markArrived": "स्थान पर पहुँच गए",
+  "gig.startedSuccess": "काम शुरू हो गया। आपकी लाइव लोकेशन अब ग्राहक के साथ साझा है।",
+  "gig.confirmCompleteBody": "पुष्टि करें कि काम खत्म हो गया है। ग्राहक समीक्षा करके भुगतान से पहले पुष्टि करेगा।",
+  "gig.confirmCompletionBody": "पुष्टि करें कि कामगार ने काम खत्म कर दिया। पुष्टि के बाद आप Razorpay से ₹{{payout}} भुगतान कर सकते हैं।",
+  "gig.completionConfirmedPayNext": "पूर्णता की पुष्टि हो गई। अब कामगार को भुगतान करने के लिए Pay ₹{{payout}} दबाएँ।",
+  "gig.nextStepWorkerAccepted": "आपने यह काम स्वीकार किया है। शुरू करते समय Start task दबाएँ, लाइव लोकेशन साझा होना शुरू होगा।",
+  "gig.nextStepWorkerInProgress": "काम चल रहा है। आपकी लाइव लोकेशन साझा है। खत्म होने पर Mark task complete दबाएँ।",
+  "gig.nextStepWorkerCompleted": "ग्राहक ने पूर्णता की पुष्टि की। ग्राहक से भुगतान बाकी है।",
+  "gig.nextStepCustomerAccepted": "कामगार ने स्वीकार किया। कामगार के काम शुरू करने पर लाइव ट्रैकिंग शुरू होगी।",
+  "gig.nextStepCustomerInProgress": "कामगार काम पर है। आप मानचित्र पर उनकी लाइव लोकेशन देख सकते हैं।",
+  "gig.nextStepCustomerConfirm": "कामगार ने काम पूर्ण बताया। काम की समीक्षा करके पूर्णता की पुष्टि करें।",
+  "gig.nextStepCustomerPay": "काम पूर्ण हो गया। Razorpay से कामगार को भुगतान करने के लिए Pay ₹{{payout}} दबाएँ।"
 }

@@ -14,46 +14,43 @@
  */
 
 export const colors = {
-  // Primary palette - Deep Forest Green theme
-  primary: '#153E35',
-  primaryDark: '#12302D',
-  primaryLight: '#1E5A4A',
-  secondary: '#12A878',
-  secondaryLight: '#20C996',
-  accent: '#F5A623',
-  accentDark: '#E59823',
-  
-  // Background & Surface
-  background: '#F5F6F3',
+  // One strong accent on clean white, Instagram-style light UI.
+  primary: '#0B8A5F',
+  primaryDark: '#076B4A',
+  primaryLight: '#12A878',
+  // `secondary` is used across screens for muted icons/text, not a brand hue.
+  secondary: '#5B6472',
+  secondaryLight: '#EEF1F4',
+  // `accent` is used as a soft tint background for chips/icons/banners.
+  accent: '#E6F4EE',
+  accentDark: '#0B8A5F',
+  highlight: '#F5A623',
+
+  background: '#FAFAFA',
   surface: '#FFFFFF',
-  cardBackground: '#FAFCFB',
-  
-  // Text colors
-  primaryText: '#172B27',
-  secondaryText: '#52635C',
-  mutedText: '#66766F',
+  cardBackground: '#FFFFFF',
+
+  primaryText: '#14181D',
+  secondaryText: '#5B6472',
+  mutedText: '#8A93A3',
   inverseText: '#FFFFFF',
-  ink: '#172B27',
-  
-  // Borders & Dividers
-  border: '#E5EAE6',
-  borderLight: '#F0F2F5',
-  
-  // Status colors
-  success: '#16865D',
-  successLight: '#2A9D8F',
-  warning: '#E9A23B',
-  warningLight: '#F2C94C',
-  error: '#D9534F',
-  errorLight: '#F06E5B',
-  
-  // Background elements
+  ink: '#14181D',
+
+  border: '#E8EAED',
+  borderLight: '#F1F3F5',
+
+  success: '#0B8A5F',
+  successLight: '#E6F4EE',
+  warning: '#D98E04',
+  warningLight: '#FFF4DE',
+  error: '#D92D20',
+  errorLight: '#FDECEC',
+
   navBackground: '#FFFFFF',
-  tabInactive: '#71837B',
-  
-  // Feedback
-  disabled: '#E2E8F0',
-  muted: '#66766F',
+  tabInactive: '#8A93A3',
+
+  disabled: '#E9ECEF',
+  muted: '#EEF1F4',
 };
 
 export const spacing = {
@@ -69,8 +66,8 @@ export const spacing = {
 export const borderRadius = {
   sm: 6,
   md: 10,
-  lg: 14,
-  xl: 18,
+  lg: 16,
+  xl: 20,
   full: 999,
 };
 
