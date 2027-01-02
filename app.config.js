@@ -100,7 +100,7 @@ module.exports = ({ config }) => {
   const iosMapsKey = process.env.GOOGLE_MAPS_IOS_API_KEY?.trim();
   const apiBaseUrl = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '')
     || config.extra?.apiBaseUrl
-    || 'https://rojgar-xbpn.onrender.com/api';
+    || 'https://rojgar-1-xf21.onrender.com/api';
   if (androidMapsKey) {
     android.config = {
       ...android.config,

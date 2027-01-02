@@ -12,7 +12,7 @@
       "distribution": "internal",
       "developmentClient": false,
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://rojgar-xbpn.onrender.com/api"
+        "EXPO_PUBLIC_API_URL": "https://rojgar-1-xf21.onrender.com/api"
       },
       "android": {
         "buildType": "apk"
